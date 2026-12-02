@@ -35,6 +35,7 @@ jobs:
           "$tools/aapt" dump badging "$apk" > apk-badging.txt
           "$tools/apksigner" verify --verbose --print-certs "$apk" > apk-signature.txt
           grep '^package:' apk-badging.txt | tee apk-package.txt
+          grep -F "package: name='com.cuervostv.live.test'" apk-package.txt
           sha256sum "$apk" > apk-sha256.txt
           {
             echo "### APK verification"
