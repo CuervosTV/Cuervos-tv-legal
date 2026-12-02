@@ -29,9 +29,9 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
  private TextView liveBadge;
  private boolean drawerOpen=false;
  private int drawerWidth=0;
- private boolean sessionRequested=false,retrying=false,autoReconnect=true;
+ private boolean sessionRequested=false,retrying=false,autoReconnect=true,retryInFlight=false;
  private int retryCount=0,adTheme=0;
- private long connectedSince=0,connectedTotal=0,lastNetworkTick=0,retryDeadline=0;
+ private long connectedSince=0,connectedTotal=0,lastNetworkTick=0;
  private boolean networkHealthy=false;
  private String networkState="Sin conexión";
  private TextView networkInfo;
@@ -40,7 +40,7 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
  private String[] penalties={"",""},lineups={"",""};
  private int lineupSide=0,matchGraphic=0;
  private long matchGraphicUntil=0;
- private final Runnable connectionWatch=()->{if(sessionRequested&&connecting){stop("Tiempo de conexión agotado");if(active&&surface)startPreview();}};
+ private final Runnable connectionWatch=this::connectionTimedOut;
  private String eventTitle="",eventSubtitle="";
  private int eventColor=0xffc91e35;
  private long eventStarted=0,eventUntil=0,advertUntil=0;
@@ -66,15 +66,14 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
  private boolean ticking=false, surface=false, active=false, muted=false, stopping=false, connecting=false;
  private int lastSecond=-1;
  private final Runnable ticker=new Runnable(){ public void run(){
-  long now=SystemClock.elapsedRealtime();
-  boolean graphic=eventUntil>0||advertUntil>0||matchGraphicUntil>0;
-  if(matchGraphicUntil>0&&now>=matchGraphicUntil){matchGraphicUntil=0;matchGraphic=0;}
+  long now=SystemClock.elapsedRealtime();boolean expired=false;
+  if(eventUntil>0&&now>=eventUntil){eventUntil=0;eventTitle="";eventSubtitle="";expired=true;}
+  if(advertUntil>0&&now>=advertUntil){advertUntil=0;expired=true;}
+  if(matchGraphicUntil>0&&now>=matchGraphicUntil){matchGraphicUntil=0;matchGraphic=0;expired=true;}
   if(now-lastNetworkTick>=1000){lastNetworkTick=now;updateNetworkInfo();}
-  if(eventUntil>0&&now>=eventUntil){eventUntil=0;eventTitle="";eventSubtitle="";}
-  if(advertUntil>0&&now>=advertUntil)advertUntil=0;
-  int second=seconds();
-  if(graphic||(ticking&&second!=lastSecond)){lastSecond=second;refresh();}
-  handler.postDelayed(this,graphic?200:250);
+  int second=seconds();boolean animating=eventUntil>0&&now-eventStarted<400;
+  if(expired||animating||(ticking&&second!=lastSecond)){lastSecond=second;refresh();}
+  handler.postDelayed(this,animating?80:250);
  }};
  private int dp(float x){return Math.round(x*getResources().getDisplayMetrics().density);}
  private TextView text(String s,int size){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(Color.WHITE);t.setGravity(Gravity.CENTER);return t;}
@@ -123,7 +122,7 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
  LinearLayout zr=row();panel.addView(zr);add(zr,button("Zoom −",()->changeZoom(-0.25f)));zoomReset=button("1.0×",()->changeZoom(0f));add(zr,zoomReset);add(zr,button("Zoom +",()->changeZoom(0.25f)));stack(panel,button("Ajustes de imagen",this::cameraDialog));
  stack(panel,button("Eventos y tarjetas",this::eventsDialog));stack(panel,button("Estadísticas",this::statsDialog));stack(panel,button("Alineaciones",this::lineupsDialog));stack(panel,button("Tanda de penaltis",this::penaltiesDialog));stack(panel,button("Estado de transmisión",this::connectionDialog));stack(panel,button("Quitar gráfico / publicidad",()->{clearGraphics();refresh();}));
  stack(panel,button("Tiempo · ajuste de reloj",this::periodDialog));stack(panel,button("Equipos y diseño",this::teamsDialog));stack(panel,button("Posición, tamaño y colores",this::appearanceDialog));stack(panel,button("Publicidad y patrocinador",this::sponsorDialog));stack(panel,button("Escudos y logotipo",this::logosDialog));stack(panel,button("Servidor y calidad",this::serverDialog));
- stack(panel,button("Reiniciar partido",()->new AlertDialog.Builder(this).setMessage("¿Reiniciar goles y reloj? Se conservan equipos y diseño.").setNegativeButton("Cancelar",null).setPositiveButton("Reiniciar",(d,w)->{a=b=0;elapsed=0;ticking=false;period=0;resetMatchStats();clearGraphics();refresh();saveMatch();}).show()));
+ stack(panel,button("Reiniciar partido",()->new AlertDialog.Builder(this).setMessage("¿Reiniciar goles, reloj, estadísticas y penaltis? Se conservan equipos, alineaciones y diseño.").setNegativeButton("Cancelar",null).setPositiveButton("Reiniciar",(d,w)->{a=b=0;elapsed=0;ticking=false;period=0;resetMatchStats();clearGraphics();refresh();saveMatch();}).show()));
  stack(panel,button("Privacidad",()->open("privacidad.html")));stack(panel,button("Eliminación de datos",()->open("eliminacion.html")));
  drawerRoot.addOnLayoutChangeListener((v,l,t,rr,bb,ol,ot,orr,obb)->{int width=rr-l,height=bb-t;if(width<=0||height<=0)return;drawerWidth=Math.min(dp(360),Math.min(Math.max(dp(270),Math.round(width*.40f)),Math.round(width*.57f)));if(drawerPopup.isShowing())drawerPopup.update(drawerWidth,height);});
  refresh();handler.post(ticker);askPermissions();}
@@ -550,17 +549,18 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
  }
  private String streamTime(){long ms=connectedTotal+(connectedSince>0?SystemClock.elapsedRealtime()-connectedSince:0);long sec=ms/1000;return String.format(Locale.US,"%02d:%02d:%02d",sec/3600,(sec/60)%60,sec%60);}
  private void pauseStreamTime(){if(connectedSince>0){connectedTotal+=SystemClock.elapsedRealtime()-connectedSince;connectedSince=0;}}
- private void updateNetworkInfo(){if(networkInfo!=null){networkInfo.setText(sessionRequested?networkState+"  ·  "+streamTime():"Sin transmisión  ·  "+streamTime());networkInfo.setTextColor(!sessionRequested?0xffb7c8da:networkHealthy?0xff76e3b1:0xffffcf80);}updateLiveBadge();}
+ private void updateNetworkInfo(){if(networkInfo!=null){networkInfo.setText(sessionRequested?networkState+"  ·  "+streamTime():connectedTotal>0?"Última sesión  ·  "+streamTime():"Sin transmisión");networkInfo.setTextColor(!sessionRequested?0xffb7c8da:networkHealthy?0xff76e3b1:0xffffcf80);}updateLiveBadge();}
  private void connectionDialog(){
   LinearLayout l=dialogBox();CheckBox retry=new CheckBox(this);retry.setText("Reconexión automática (hasta 3 intentos)");retry.setChecked(autoReconnect);retry.setOnCheckedChangeListener((v,c)->{autoReconnect=c;getSharedPreferences("settings",MODE_PRIVATE).edit().putBoolean("autoReconnect",c).apply();if(!c&&retrying)stop("Reconexión cancelada");});l.addView(retry);
   l.addView(text(networkState+"\nTiempo conectado: "+streamTime()+"\n"+(lastBitrateText.isEmpty()?"Sin medición de caudal":lastBitrateText),14));l.addView(text("La medición corresponde al envío RTMPS; no garantiza que Facebook haya publicado el directo. La reconexión solo funciona con la app activa y nunca inicia una transmisión nueva sin tu autorización.",13));
   new AlertDialog.Builder(this).setTitle("Estado de transmisión").setView(l).setPositiveButton("Cerrar",null).show();
  }
+ private void connectionTimedOut(){if(sessionRequested&&connecting){stop("Tiempo de conexión agotado");if(active&&surface)startPreview();}}
  private void armConnectionWatch(long delay){handler.removeCallbacks(connectionWatch);handler.postDelayed(connectionWatch,delay);}
  private void confirmStart(){if(!permitted()){askPermissions();return;}if(!surface||!camera.isOnPreview()){say("Activa la vista previa primero");return;}if(endpoint.isEmpty()){serverDialog();return;}new AlertDialog.Builder(this).setTitle("Iniciar transmisión").setMessage("Confirma que tienes permiso para grabar y transmitir este evento, y que tu cuenta cumple las reglas de la plataforma. No muestres información privada.").setNegativeButton("Cancelar",null).setPositiveButton("Transmitir",(d,w)->start()).show();}
  private void start(){
   if(connecting||camera.isStreaming()||sessionRequested)return;
-  sessionRequested=true;connecting=true;retrying=false;retryCount=0;connectedSince=connectedTotal=0;lastBitrateUpdate=0;lastBitrateText="";networkHealthy=false;networkState="Conectando";clearGraphics();live.setText("Cancelar conexión");updateNetworkInfo();
+  sessionRequested=true;connecting=true;retrying=false;retryInFlight=false;retryCount=0;connectedSince=connectedTotal=0;lastBitrateUpdate=0;lastBitrateText="";networkHealthy=false;networkState="Conectando";clearGraphics();live.setText("Cancelar conexión");updateNetworkInfo();
   try{int[] widths={854,1280,1920},heights={480,720,1080},bits={1200000,2500000,4000000};overlay=null;if(camera.isOnPreview())camera.stopPreview();
    if(!camera.prepareVideo(widths[quality],heights[quality],30,bits[quality],0)||!camera.prepareAudio()){stop("Calidad no compatible; prueba 480p");startPreview();return;}
    camera.getStreamClient().setLogs(false);camera.getStreamClient().setReTries(autoReconnect?3:0);camera.getStreamClient().setBitrateExponentialFactor(0.35f);
@@ -569,17 +569,17 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
  }
  private void applyMute(){if(camera!=null){if(muted)camera.disableAudio();else camera.enableAudio();}if(mic!=null)mic.setText(muted?"Micrófono OFF":"Micrófono ON");}
  private void stop(String message){
-  handler.removeCallbacks(connectionWatch);sessionRequested=false;retrying=false;connecting=false;pauseStreamTime();networkHealthy=false;networkState=message;
+  handler.removeCallbacks(connectionWatch);sessionRequested=false;retrying=false;retryInFlight=false;connecting=false;pauseStreamTime();networkHealthy=false;networkState=message;
   if(camera==null||stopping)return;stopping=true;try{if(camera.isStreaming())camera.stopStream();}catch(Exception ignored){}finally{stopping=false;}
   if(live!=null)live.setText("Transmitir");if(status!=null)say(message);updateNetworkInfo();
  }
- @Override public void onConnectionStarted(String url){runOnUiThread(()->{if(!sessionRequested)return;say(retrying?"Reconectando "+retryCount+"/3":"Conectando…");});}
- @Override public void onConnectionSuccess(){runOnUiThread(()->{if(sessionRequested&&active&&surface&&camera.isStreaming()){handler.removeCallbacks(connectionWatch);connecting=false;retrying=false;connectedSince=SystemClock.elapsedRealtime();networkHealthy=true;networkState="RTMPS conectado";live.setText("Detener");buttonColor(live,0xffa51d32);say("Servidor conectado • verifica Facebook");updateNetworkInfo();}else if(camera.isStreaming())stop("Transmisión cancelada");});}
+ @Override public void onConnectionStarted(String url){runOnUiThread(()->{if(!sessionRequested)return;retryInFlight=false;say(retrying?"Reconectando "+retryCount+"/3":"Conectando…");});}
+ @Override public void onConnectionSuccess(){runOnUiThread(()->{if(sessionRequested&&active&&surface&&camera.isStreaming()){handler.removeCallbacks(connectionWatch);connecting=false;retrying=false;retryInFlight=false;if(connectedSince==0)connectedSince=SystemClock.elapsedRealtime();networkHealthy=true;networkState="RTMPS conectado";live.setText("Detener");buttonColor(live,0xffa51d32);say("Servidor conectado • verifica Facebook");updateNetworkInfo();}else if(camera.isStreaming())stop("Transmisión cancelada");});}
  @Override public void onConnectionFailed(String reason){runOnUiThread(()->{
-  if(!sessionRequested||stopping)return;pauseStreamTime();networkHealthy=false;
+  if(!sessionRequested||stopping||retryInFlight)return;pauseStreamTime();networkHealthy=false;
   String normalized=reason==null?"":reason.toLowerCase(Locale.ROOT);
   boolean invalid=normalized.contains("auth")||normalized.contains("reject")||normalized.contains("denied")||normalized.contains("malformed");
-  if(autoReconnect&&active&&surface&&!invalid&&retryCount<3){int attempt=retryCount+1;long delay=2000L*attempt;try{if(camera.getStreamClient().reTry(delay,reason==null?"Connection failed":reason,null)){retryCount=attempt;retrying=true;connecting=true;networkState="Reconectando "+retryCount+"/3";live.setText("Cancelar reconexión");armConnectionWatch(delay+30000);say(networkState);updateNetworkInfo();return;}}catch(Exception ignored){}}
+  if(autoReconnect&&active&&surface&&!invalid&&retryCount<3&&!retryInFlight){int attempt=retryCount+1;long delay=2000L*attempt;try{if(camera.getStreamClient().reTry(delay,reason==null?"Connection failed":reason,null)){retryCount=attempt;retrying=true;retryInFlight=true;connecting=true;networkState="Reconectando "+retryCount+"/3";live.setText("Cancelar reconexión");armConnectionWatch(delay+30000);say(networkState);updateNetworkInfo();return;}}catch(Exception ignored){}}
   stop(invalid?"Servidor rechazó la conexión":"Conexión perdida; vuelve a iniciar si lo deseas");if(active&&surface&&!camera.isOnPreview())startPreview();
  });}
  @Override public void onNewBitrate(long bitrate){runOnUiThread(()->{long now=SystemClock.elapsedRealtime();if(sessionRequested&&active&&!connecting&&camera.isStreaming()&&now-lastBitrateUpdate>=1000){lastBitrateUpdate=now;double mbps=Math.max(0,bitrate)/1000000.0;double expected=new double[]{1.2,2.5,4.0}[quality];boolean congested=false;try{congested=camera.getStreamClient().hasCongestion(50f);}catch(Exception ignored){}networkHealthy=!congested&&mbps>=expected*.5;networkState=congested?"Cola de envío alta":networkHealthy?"Caudal adecuado":"Caudal bajo";lastBitrateText=String.format(Locale.US,"%s • %.2f Mbps",networkState,mbps);say(lastBitrateText);updateNetworkInfo();}});}
