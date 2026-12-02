@@ -37,11 +37,12 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
  private ImageObjectFilterRender replayLabel;
  private android.view.Surface replaySurface;
  private boolean replayActive=false,replayReady=false;
- private int replayGeneration=0,replayDesign=0,replaySpeed=1;
+ private int replayGeneration=0,replayDesign=0,replaySpeed=1,replayStart=0,replayLength=15;
  private String replayTitle="REPETICIÓN";
  private boolean replaySponsor=false;
  private final Runnable replayTimeout=()->finishReplay("Repetición finalizada");
  private String[] rotatingSponsors={"","",""};
+ private String rotatingCurrent="";
  private int rotateIndex=0,rotateSeconds=15;
  private boolean rotateAds=false;
  private long nextSponsor=0;
@@ -345,11 +346,12 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
    word(c,p,h,155,137,39,285,white,true);word(c,p,v,805,137,39,285,white,true);
   }
   if(!original&&design!=9){rect(c,p,12,ht-7,Math.min(220,w),ht,COLORS[homeColor]);rect(c,p,w-220,ht-7,w-12,ht,COLORS[awayColor]);}
-  if(showSponsor&&(!sponsor.isEmpty()||logos[3]!=null)){
+  String bannerName=rotateAds&&!rotatingCurrent.isEmpty()?rotatingCurrent:sponsor;
+  if(showSponsor&&(!bannerName.isEmpty()||(!rotateAds&&logos[3]!=null))){
    int sh=original||design==9?92:68;
    Bitmap combined=Bitmap.createBitmap(w,ht+sh,Bitmap.Config.ARGB_8888);Canvas cc=new Canvas(combined);cc.drawBitmap(img,0,0,null);img.recycle();
    round(cc,p,0,ht+4,w,ht+sh,12,0xee101820);if(!rotateAds)logo(cc,p,logos[3],12,ht+8,155,ht+sh-4);
-   word(cc,p,sponsor.isEmpty()?"PATROCINADOR":"Presentado por "+sponsor,logos[3]==null||rotateAds?480:550,ht+sh/2f,original||design==9?40:30,logos[3]==null||rotateAds?920:780,white,true);
+   word(cc,p,bannerName.isEmpty()?"PATROCINADOR":"Presentado por "+bannerName,logos[3]==null||rotateAds?480:550,ht+sh/2f,original||design==9?40:30,logos[3]==null||rotateAds?920:780,white,true);
    return combined;
   }
   return img;
@@ -473,16 +475,16 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
  }
  private android.content.SharedPreferences studio(){return getSharedPreferences("studio",MODE_PRIVATE);}
  private void loadStudio(){
-  android.content.SharedPreferences p=studio();replayDesign=clamp(p.getInt("replayDesign",0),0,2);replaySpeed=clamp(p.getInt("replaySpeed",1),0,2);replayTitle=p.getString("replayTitle","REPETICIÓN");replaySponsor=p.getBoolean("replaySponsor",false);
+  android.content.SharedPreferences p=studio();replayDesign=clamp(p.getInt("replayDesign",0),0,2);replaySpeed=clamp(p.getInt("replaySpeed",1),0,2);replayTitle=p.getString("replayTitle","REPETICIÓN");replaySponsor=p.getBoolean("replaySponsor",false);replayStart=clamp(p.getInt("replayStart",0),0,36000);replayLength=clamp(p.getInt("replayLength",15),5,30);
   for(int i=0;i<3;i++)rotatingSponsors[i]=p.getString("rotating"+i,"");rotateSeconds=clamp(p.getInt("rotateSeconds",15),10,60);rotateAds=false;matchTitle=p.getString("matchTitle","PARTIDO DE FÚTBOL");
  }
- private void saveStudio(){android.content.SharedPreferences.Editor e=studio().edit().putInt("replayDesign",replayDesign).putInt("replaySpeed",replaySpeed).putString("replayTitle",replayTitle).putBoolean("replaySponsor",replaySponsor).putInt("rotateSeconds",rotateSeconds).putString("matchTitle",matchTitle);for(int i=0;i<3;i++)e.putString("rotating"+i,rotatingSponsors[i]);e.apply();}
+ private void saveStudio(){android.content.SharedPreferences.Editor e=studio().edit().putInt("replayDesign",replayDesign).putInt("replaySpeed",replaySpeed).putString("replayTitle",replayTitle).putBoolean("replaySponsor",replaySponsor).putInt("replayStart",replayStart).putInt("replayLength",replayLength).putInt("rotateSeconds",rotateSeconds).putString("matchTitle",matchTitle);for(int i=0;i<3;i++)e.putString("rotating"+i,rotatingSponsors[i]);e.apply();}
  private java.io.File recordingDir(){java.io.File d=new java.io.File(getFilesDir(),"recordings");d.mkdirs();return d;}
  private String recordTime(){long t=recordStarted==0?0:Math.max(0,(SystemClock.elapsedRealtime()-recordStarted)/1000);return String.format(Locale.US,"%02d:%02d",t/60,t%60);}
  private void updateRecordingLabel(){
   if(recordButton==null||camera==null)return;
   boolean recording=camera.isRecording();recordButton.setText(recording?"● Detener REC · "+recordTime():"Grabar MP4");
-  if(recording&&recordingDir().getUsableSpace()<150L*1024*1024)finishRecording(true);
+  if(recording&&recordingFile!=null&&recordingDir().getUsableSpace()<150L*1024*1024)finishRecording(true);
  }
  private void recordDialog(){
   if(camera.isRecording()){finishRecording(true);return;}
@@ -528,8 +530,8 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
   LinearLayout l=dialogBox();EditText title=field(replayTitle,"Rótulo de repetición");title.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(24)});
   Spinner design=choices(new String[]{"Cuervos Red","Gold TV","Arena Blue"},replayDesign);Spinner speed=choices(new String[]{"0.5× · lenta","1× · normal","1.5× · rápida"},replaySpeed);
   CheckBox sponsorBox=new CheckBox(this);sponsorBox.setText("Mostrar nombre del patrocinador");sponsorBox.setChecked(replaySponsor);
-  l.addView(title);l.addView(design);l.addView(speed);l.addView(sponsorBox);l.addView(text("Reproduce un MP4 finalizado sobre la cámara. El clip no aporta audio; durante el directo se conserva el estado del micrófono. Máximo 30 segundos de reproducción.",13));
-  AlertDialog d=new AlertDialog.Builder(this).setTitle("Estudio de repeticiones").setView(l).setNegativeButton("Cerrar",null).setPositiveButton("Elegir clip",(x,w)->{String t=title.getText().toString().trim();replayTitle=t.isEmpty()?"REPETICIÓN":t;replayDesign=design.getSelectedItemPosition();replaySpeed=speed.getSelectedItemPosition();replaySponsor=sponsorBox.isChecked();saveStudio();recordingsDialog(true);}).create();d.show();
+  l.addView(title);l.addView(design);l.addView(speed);EditText start=field(String.valueOf(replayStart),"Iniciar en segundo");start.setInputType(InputType.TYPE_CLASS_NUMBER);l.addView(text("Iniciar en segundo del MP4",13));l.addView(start);Spinner duration=choices(new String[]{"5 segundos","10 segundos","15 segundos","30 segundos"},replayLength==5?0:replayLength==10?1:replayLength==30?3:2);l.addView(duration);l.addView(sponsorBox);l.addView(text("Reproduce un MP4 finalizado sobre la cámara. El clip no aporta audio; durante el directo se conserva el estado del micrófono. La duración elegida es el tiempo en pantalla.",13));
+  ScrollView sc=new ScrollView(this);sc.addView(l);AlertDialog d=new AlertDialog.Builder(this).setTitle("Estudio de repeticiones").setView(sc).setNegativeButton("Cerrar",null).setPositiveButton("Elegir clip",null).create();d.setOnShowListener(x->d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{try{int n=Integer.parseInt(start.getText().toString().trim());if(n<0||n>36000)throw new NumberFormatException();replayStart=n;}catch(NumberFormatException e){start.setError("Introduce un segundo entre 0 y 36000");return;}String t=title.getText().toString().trim();replayTitle=t.isEmpty()?"REPETICIÓN":t;replayDesign=design.getSelectedItemPosition();replaySpeed=speed.getSelectedItemPosition();replayLength=new int[]{5,10,15,30}[duration.getSelectedItemPosition()];replaySponsor=sponsorBox.isChecked();saveStudio();d.dismiss();recordingsDialog(true);}));d.show();
  }
  private void confirmReplay(java.io.File file){
   if(replayActive||connecting||camera.isRecording()||!active||!surface||!camera.isOnPreview()){say("Finaliza la grabación o conexión antes de repetir");return;}
@@ -538,7 +540,7 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
  private Bitmap replayGraphic(){
   Bitmap b=Bitmap.createBitmap(1280,720,Bitmap.Config.ARGB_8888);Canvas c=new Canvas(b);Paint p=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);int accent=new int[]{0xffbf1d34,0xffb58a3a,0xff1762a1}[replayDesign];
   round(c,p,20,20,510,104,12,0xf5101825);rect(c,p,20,20,510,28,accent);logo(c,p,brandBitmap,25,29,112,100);word(c,p,"REPETICIÓN",305,49,35,380,Color.WHITE,true);word(c,p,replayTitle.equalsIgnoreCase("REPETICIÓN")?new String[]{"0.5×","1×","1.5×"}[replaySpeed]:replayTitle+" · "+new String[]{"0.5×","1×","1.5×"}[replaySpeed],305,80,24,380,0xffdce4ed,true);
-  if(replaySponsor&&!sponsor.isEmpty()){round(c,p,690,638,1260,700,10,0xf5101825);word(c,p,"Presentado por "+sponsor,975,669,25,540,Color.WHITE,true);}return b;
+  if(replaySponsor&&(!sponsor.isEmpty()||rotateAds&&!rotatingCurrent.isEmpty())){round(c,p,690,638,1260,700,10,0xf5101825);word(c,p,"Presentado por "+(rotateAds&&!rotatingCurrent.isEmpty()?rotatingCurrent:sponsor),975,669,25,540,Color.WHITE,true);}return b;
  }
  private void beginReplay(java.io.File file){
   if(replayActive||!active||!surface||camera.isRecording()||connecting)return;
@@ -548,7 +550,7 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
     if(!replayActive||gen!=replayGeneration)return;
     try{
      replaySurface=new android.view.Surface(texture);android.media.MediaPlayer player=new android.media.MediaPlayer();replayPlayer=player;player.setDataSource(file.getAbsolutePath());player.setSurface(replaySurface);player.setVolume(0f,0f);
-     player.setOnPreparedListener(p->{if(!replayActive||gen!=replayGeneration)return;try{p.setPlaybackParams(new android.media.PlaybackParams().setSpeed(new float[]{0.5f,1f,1.5f}[replaySpeed]).setPitch(1f));p.start();replayReady=true;replayVideo.setAlpha(1f);replayLabel.setAlpha(1f);handler.removeCallbacks(replayTimeout);handler.postDelayed(replayTimeout,30000);}catch(Exception e){finishReplay("Velocidad no compatible");}});
+     player.setOnPreparedListener(p->{if(!replayActive||gen!=replayGeneration)return;try{if(replayStart*1000L>=p.getDuration()){finishReplay("El segundo inicial está fuera del clip");return;}if(replayStart>0){p.setOnSeekCompleteListener(mp->{if(gen==replayGeneration&&replayActive)playReplay(mp,gen);});if(Build.VERSION.SDK_INT>=26)p.seekTo(replayStart*1000L,android.media.MediaPlayer.SEEK_CLOSEST);else p.seekTo(replayStart*1000);}else playReplay(p,gen);}catch(Exception e){finishReplay("No se pudo preparar el fragmento");}});
      player.setOnCompletionListener(p->{if(gen==replayGeneration)finishReplay("De vuelta a la cámara");});player.setOnErrorListener((p,w,e)->{if(gen==replayGeneration)finishReplay("No se pudo reproducir el clip");return true;});player.prepareAsync();
     }catch(Exception e){finishReplay("No se pudo preparar el clip");}
    });
@@ -557,6 +559,7 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
    camera.getGlInterface().addFilter(replayVideo);camera.getGlInterface().addFilter(replayLabel);handler.postDelayed(replayTimeout,10000);setDrawerOpen(false);say("Preparando repetición");
   }catch(Exception e){finishReplay("Repetición no disponible");}
  }
+ private void playReplay(android.media.MediaPlayer p,int gen){if(gen!=replayGeneration||!replayActive)return;try{p.setPlaybackParams(new android.media.PlaybackParams().setSpeed(new float[]{0.5f,1f,1.5f}[replaySpeed]).setPitch(1f));p.start();replayReady=true;replayVideo.setAlpha(1f);replayLabel.setAlpha(1f);handler.removeCallbacks(replayTimeout);handler.postDelayed(replayTimeout,replayLength*1000L);}catch(Exception e){finishReplay("Velocidad no compatible");}}
  private void finishReplay(String message){
   if(!replayActive&&replayPlayer==null)return;
   replayActive=false;replayReady=false;replayGeneration++;handler.removeCallbacks(replayTimeout);
@@ -568,9 +571,9 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
  private void rotationDialog(){
   LinearLayout l=dialogBox();EditText[] fields=new EditText[3];for(int i=0;i<3;i++){fields[i]=field(rotatingSponsors[i],"Patrocinador "+(i+1));fields[i].setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(60)});l.addView(fields[i]);}
   Spinner sec=choices(new String[]{"Cada 10 segundos","Cada 15 segundos","Cada 30 segundos","Cada 60 segundos"},rotateSeconds==10?0:rotateSeconds==30?2:rotateSeconds==60?3:1);CheckBox enabled=new CheckBox(this);enabled.setText("Activar rotación de nombres");enabled.setChecked(rotateAds);l.addView(sec);l.addView(enabled);l.addView(text("Alterna los nombres en la franja bajo el marcador. El logo general no se utiliza durante la rotación.",13));
-  new AlertDialog.Builder(this).setTitle("Publicidad rotativa").setView(l).setNegativeButton("Cancelar",null).setPositiveButton("Guardar",(d,w)->{for(int i=0;i<3;i++)rotatingSponsors[i]=fields[i].getText().toString().trim();rotateSeconds=new int[]{10,15,30,60}[sec.getSelectedItemPosition()];rotateAds=enabled.isChecked();nextSponsor=0;if(rotateAds)showSponsor=true;saveStudio();saveMatch();refresh();}).show();
+  new AlertDialog.Builder(this).setTitle("Publicidad rotativa").setView(l).setNegativeButton("Cancelar",null).setPositiveButton("Guardar",(d,w)->{for(int i=0;i<3;i++)rotatingSponsors[i]=fields[i].getText().toString().trim();rotateSeconds=new int[]{10,15,30,60}[sec.getSelectedItemPosition()];rotateAds=enabled.isChecked()&&(!rotatingSponsors[0].isEmpty()||!rotatingSponsors[1].isEmpty()||!rotatingSponsors[2].isEmpty());nextSponsor=0;rotatingCurrent="";if(rotateAds)showSponsor=true;saveStudio();saveMatch();refresh();}).show();
  }
- private void rotateSponsor(long now){if(!rotateAds||replayActive||advertUntil>now||matchGraphicUntil>now||eventUntil>now||now<nextSponsor)return;nextSponsor=now+rotateSeconds*1000L;for(int i=0;i<3;i++){int n=rotateIndex++%3;if(!rotatingSponsors[n].isEmpty()){sponsor=rotatingSponsors[n];refresh();return;}}}
+ private void rotateSponsor(long now){if(!rotateAds||replayActive||advertUntil>now||matchGraphicUntil>now||eventUntil>now||now<nextSponsor)return;nextSponsor=now+rotateSeconds*1000L;for(int i=0;i<3;i++){int n=rotateIndex++%3;if(!rotatingSponsors[n].isEmpty()){rotatingCurrent=rotatingSponsors[n];refresh();return;}}}
  private void presentationDialog(){
   LinearLayout l=dialogBox();EditText name=field(matchTitle,"Nombre del evento");name.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(60)});l.addView(name);
   AlertDialog d=new AlertDialog.Builder(this).setTitle("Placas del partido").setView(l).setNegativeButton("Cerrar",null).create();String[] labels={"Presentación","Medio tiempo","Final del partido"};
