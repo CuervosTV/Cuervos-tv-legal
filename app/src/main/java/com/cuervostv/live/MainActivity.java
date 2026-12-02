@@ -25,6 +25,7 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
  private Button live, mic, periodQuick, zoomReset, drawerHandle;
  private DrawerRoot drawerRoot;
  private LinearLayout controlDrawer;
+ private PopupWindow drawerPopup;
  private TextView liveBadge;
  private boolean drawerOpen=false;
  private int drawerWidth=0;
@@ -79,7 +80,7 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
  private void add(LinearLayout r,View v){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.setMargins(dp(2),dp(2),dp(2),dp(2));r.addView(v,lp);}
  @Override public void onCreate(Bundle s){super.onCreate(s);getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);restoreMatch();loadLogos();fullScreen();
  drawerRoot=new DrawerRoot();drawerRoot.setBackgroundColor(0xff0d1118);setContentView(drawerRoot);
- preview=new OpenGlView(this);drawerRoot.addView(preview,new FrameLayout.LayoutParams(-1,-1));camera=new RtmpCamera2(preview,this);preview.getHolder().addCallback(this);
+ preview=new OpenGlView(this);preview.setZOrderOnTop(false);preview.setZOrderMediaOverlay(false);drawerRoot.addView(preview,new FrameLayout.LayoutParams(-1,-1));camera=new RtmpCamera2(preview,this);preview.getHolder().addCallback(this);
  preview.setOnTouchListener((view,event)->{
   int action=event.getActionMasked();
   if(action==MotionEvent.ACTION_DOWN){pinchGesture=false;previewTouchX=event.getX();previewTouchY=event.getY();return true;}
@@ -93,8 +94,9 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
  FrameLayout.LayoutParams badgeParams=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.RIGHT);badgeParams.setMargins(0,dp(10),dp(10),0);drawerRoot.addView(liveBadge,badgeParams);
  drawerHandle=button("‹",()->setDrawerOpen(true));drawerHandle.setTextSize(22);drawerHandle.setContentDescription("Abrir controles");buttonColor(drawerHandle,0x99263142);
  FrameLayout.LayoutParams handleParams=new FrameLayout.LayoutParams(dp(34),dp(64),Gravity.RIGHT|Gravity.CENTER_VERTICAL);handleParams.rightMargin=dp(3);drawerRoot.addView(drawerHandle,handleParams);
- controlDrawer=new LinearLayout(this);controlDrawer.setOrientation(1);controlDrawer.setBackgroundColor(0xf20d1118);controlDrawer.setPadding(dp(8),dp(5),dp(8),dp(5));controlDrawer.setClickable(true);
- FrameLayout.LayoutParams drawerParams=new FrameLayout.LayoutParams(dp(300),-1,Gravity.RIGHT);drawerRoot.addView(controlDrawer,drawerParams);
+ controlDrawer=new DrawerPanel();controlDrawer.setOrientation(1);controlDrawer.setBackgroundColor(0xff0d1118);controlDrawer.setPadding(dp(8),dp(5),dp(8),dp(5));controlDrawer.setClickable(true);
+ drawerPopup=new PopupWindow(controlDrawer,dp(300),-1,true);drawerPopup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0xff0d1118));drawerPopup.setTouchable(true);drawerPopup.setOutsideTouchable(true);drawerPopup.setAnimationStyle(0);drawerPopup.setElevation(dp(12));drawerPopup.setInputMethodMode(PopupWindow.INPUT_METHOD_NOT_NEEDED);
+ drawerPopup.setOnDismissListener(()->{drawerOpen=false;drawerHandle.setVisibility(View.VISIBLE);updateLiveBadge();});
  LinearLayout header=row();controlDrawer.addView(header);TextView title=text("CUERVOS TV · CONTROLES",12);title.setTextColor(0xff9caec6);header.addView(title,new LinearLayout.LayoutParams(0,-2,1));Button close=button("›",()->setDrawerOpen(false));close.setTextSize(20);close.setContentDescription("Ocultar controles");header.addView(close,new LinearLayout.LayoutParams(dp(44),dp(38)));
  status=text("CUERVOS TV  •  Cámara pendiente",12);controlDrawer.addView(status);
  ScrollView scroll=new ScrollView(this);scroll.setFillViewport(false);controlDrawer.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));LinearLayout panel=new LinearLayout(this);panel.setOrientation(1);scroll.addView(panel);
@@ -109,19 +111,36 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
  stack(panel,button("Tiempo · ajuste de reloj",this::periodDialog));stack(panel,button("Equipos y diseño",this::teamsDialog));stack(panel,button("Posición, tamaño y colores",this::appearanceDialog));stack(panel,button("Publicidad y patrocinador",this::sponsorDialog));stack(panel,button("Escudos y logotipo",this::logosDialog));stack(panel,button("Servidor y calidad",this::serverDialog));
  stack(panel,button("Reiniciar partido",()->new AlertDialog.Builder(this).setMessage("¿Reiniciar goles y reloj? Se conservan equipos y diseño.").setNegativeButton("Cancelar",null).setPositiveButton("Reiniciar",(d,w)->{a=b=0;elapsed=0;ticking=false;period=0;clearGraphics();refresh();saveMatch();}).show()));
  stack(panel,button("Privacidad",()->open("privacidad.html")));stack(panel,button("Eliminación de datos",()->open("eliminacion.html")));
- controlDrawer.setVisibility(View.GONE);
- drawerRoot.addOnLayoutChangeListener((v,l,t,rr,bb,ol,ot,orr,obb)->{int width=rr-l;if(width<=0)return;int desired=Math.min(dp(360),Math.min(Math.max(dp(270),Math.round(width*.40f)),Math.round(width*.57f)));if(desired!=drawerWidth){drawerWidth=desired;FrameLayout.LayoutParams lp=(FrameLayout.LayoutParams)controlDrawer.getLayoutParams();lp.width=desired;controlDrawer.setLayoutParams(lp);}});
+ drawerRoot.addOnLayoutChangeListener((v,l,t,rr,bb,ol,ot,orr,obb)->{int width=rr-l,height=bb-t;if(width<=0||height<=0)return;drawerWidth=Math.min(dp(360),Math.min(Math.max(dp(270),Math.round(width*.40f)),Math.round(width*.57f)));if(drawerPopup.isShowing())drawerPopup.update(drawerWidth,height);});
  refresh();handler.post(ticker);askPermissions();}
  private void setDrawerOpen(boolean open){
-  if(controlDrawer==null||drawerOpen==open)return;
-  drawerOpen=open;controlDrawer.animate().cancel();drawerHandle.setVisibility(open?View.GONE:View.VISIBLE);
-  if(open){
-   controlDrawer.setTranslationX(controlDrawer.getVisibility()==View.VISIBLE?controlDrawer.getTranslationX():Math.max(dp(270),drawerWidth));
-   controlDrawer.setVisibility(View.VISIBLE);controlDrawer.animate().translationX(0f).setDuration(200).start();
-  }else{
-   controlDrawer.animate().translationX(Math.max(dp(270),drawerWidth)).setDuration(180).withEndAction(()->{if(!drawerOpen)controlDrawer.setVisibility(View.GONE);}).start();
+  if(drawerPopup==null||drawerOpen==open)return;
+  if(!open){if(drawerPopup.isShowing())drawerPopup.dismiss();else{drawerOpen=false;drawerHandle.setVisibility(View.VISIBLE);updateLiveBadge();}return;}
+  if(!drawerRoot.isAttachedToWindow()||drawerRoot.getHeight()<=0)return;
+  try{
+   drawerPopup.setWidth(drawerWidth>0?drawerWidth:dp(300));drawerPopup.setHeight(drawerRoot.getHeight());
+   drawerPopup.showAtLocation(drawerRoot,Gravity.TOP|Gravity.RIGHT,0,0);
+   drawerOpen=drawerPopup.isShowing();drawerHandle.setVisibility(drawerOpen?View.GONE:View.VISIBLE);updateLiveBadge();
+  }catch(WindowManager.BadTokenException e){drawerOpen=false;drawerHandle.setVisibility(View.VISIBLE);updateLiveBadge();}
+ }
+ private final class DrawerPanel extends LinearLayout{
+  private float x,y;private boolean horizontal,multi;
+  DrawerPanel(){super(MainActivity.this);}
+  @Override public boolean onInterceptTouchEvent(MotionEvent e){
+   switch(e.getActionMasked()){
+    case MotionEvent.ACTION_DOWN:x=e.getX();y=e.getY();horizontal=false;multi=false;break;
+    case MotionEvent.ACTION_POINTER_DOWN:multi=true;break;
+    case MotionEvent.ACTION_MOVE:
+     float dx=e.getX()-x,dy=e.getY()-y;
+     if(!multi&&dx>dp(24)&&dx>Math.abs(dy)*1.6f){horizontal=true;return true;}break;
+    case MotionEvent.ACTION_CANCEL:case MotionEvent.ACTION_UP:horizontal=false;break;
+   }
+   return super.onInterceptTouchEvent(e);
   }
-  updateLiveBadge();
+  @Override public boolean onTouchEvent(MotionEvent e){
+   if(horizontal){if(e.getActionMasked()==MotionEvent.ACTION_UP){if(e.getX()-x>dp(32))setDrawerOpen(false);horizontal=false;}else if(e.getActionMasked()==MotionEvent.ACTION_CANCEL)horizontal=false;return true;}
+   return super.onTouchEvent(e);
+  }
  }
  private void updateLiveBadge(){
   if(liveBadge==null)return;boolean streaming=camera!=null&&camera.isStreaming();
@@ -165,8 +184,8 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
  private void askPermissions(){if(!permitted())requestPermissions(new String[]{Manifest.permission.CAMERA,Manifest.permission.RECORD_AUDIO},10);}
  @Override public void onRequestPermissionsResult(int r,String[] p,int[] g){super.onRequestPermissionsResult(r,p,g);if(permitted())startPreview();else say("Autoriza cámara y micrófono en Ajustes");}
  @Override protected void onResume(){super.onResume();active=true;startPreview();}
- @Override protected void onPause(){active=false;saveMatch();clearGraphics();stop("Cámara pausada");if(camera!=null&&camera.isOnPreview())camera.stopPreview();overlay=null;super.onPause();}
- @Override protected void onDestroy(){handler.removeCallbacks(ticker);super.onDestroy();}
+ @Override protected void onPause(){active=false;setDrawerOpen(false);saveMatch();clearGraphics();stop("Cámara pausada");if(camera!=null&&camera.isOnPreview())camera.stopPreview();overlay=null;super.onPause();}
+ @Override protected void onDestroy(){handler.removeCallbacks(ticker);setDrawerOpen(false);super.onDestroy();}
  @Override public void surfaceCreated(SurfaceHolder h){surface=true;startPreview();}
  @Override public void surfaceChanged(SurfaceHolder h,int f,int w,int z){startPreview();}
  @Override public void surfaceDestroyed(SurfaceHolder h){surface=false;stop("Vista cerrada");if(camera!=null&&camera.isOnPreview())camera.stopPreview();overlay=null;}
