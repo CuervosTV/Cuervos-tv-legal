@@ -37,10 +37,11 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
  private ImageObjectFilterRender replayLabel;
  private android.view.Surface replaySurface;
  private boolean replayActive=false,replayReady=false;
- private int replayGeneration=0,replayDesign=0,replaySpeed=1,replayStart=0,replayLength=15;
+ private int replayGeneration=0,replayDesign=0,replaySpeed=1,replayStart=0,replayLength=15,replayTransition=1;
+ private android.animation.ValueAnimator replayAnimator;
  private String replayTitle="REPETICIÓN";
  private boolean replaySponsor=false;
- private final Runnable replayTimeout=()->finishReplay("Repetición finalizada");
+ private final Runnable replayTimeout=()->{if(replayReady)endReplayNaturally();else finishReplay("El clip tardó demasiado en cargar");};
  private String[] rotatingSponsors={"","",""};
  private String rotatingCurrent="";
  private int rotateIndex=0,rotateSeconds=15;
@@ -475,10 +476,10 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
  }
  private android.content.SharedPreferences studio(){return getSharedPreferences("studio",MODE_PRIVATE);}
  private void loadStudio(){
-  android.content.SharedPreferences p=studio();replayDesign=clamp(p.getInt("replayDesign",0),0,2);replaySpeed=clamp(p.getInt("replaySpeed",1),0,2);replayTitle=p.getString("replayTitle","REPETICIÓN");replaySponsor=p.getBoolean("replaySponsor",false);replayStart=clamp(p.getInt("replayStart",0),0,36000);replayLength=clamp(p.getInt("replayLength",15),5,30);
+  android.content.SharedPreferences p=studio();replayDesign=clamp(p.getInt("replayDesign",0),0,2);replaySpeed=clamp(p.getInt("replaySpeed",1),0,2);replayTitle=p.getString("replayTitle","REPETICIÓN");replaySponsor=p.getBoolean("replaySponsor",false);replayStart=clamp(p.getInt("replayStart",0),0,36000);replayLength=clamp(p.getInt("replayLength",15),5,30);replayTransition=clamp(p.getInt("replayTransition",1),0,1);
   for(int i=0;i<3;i++)rotatingSponsors[i]=p.getString("rotating"+i,"");rotateSeconds=clamp(p.getInt("rotateSeconds",15),10,60);rotateAds=false;matchTitle=p.getString("matchTitle","PARTIDO DE FÚTBOL");
  }
- private void saveStudio(){android.content.SharedPreferences.Editor e=studio().edit().putInt("replayDesign",replayDesign).putInt("replaySpeed",replaySpeed).putString("replayTitle",replayTitle).putBoolean("replaySponsor",replaySponsor).putInt("replayStart",replayStart).putInt("replayLength",replayLength).putInt("rotateSeconds",rotateSeconds).putString("matchTitle",matchTitle);for(int i=0;i<3;i++)e.putString("rotating"+i,rotatingSponsors[i]);e.apply();}
+ private void saveStudio(){android.content.SharedPreferences.Editor e=studio().edit().putInt("replayDesign",replayDesign).putInt("replaySpeed",replaySpeed).putString("replayTitle",replayTitle).putBoolean("replaySponsor",replaySponsor).putInt("replayStart",replayStart).putInt("replayLength",replayLength).putInt("replayTransition",replayTransition).putInt("rotateSeconds",rotateSeconds).putString("matchTitle",matchTitle);for(int i=0;i<3;i++)e.putString("rotating"+i,rotatingSponsors[i]);e.apply();}
  private java.io.File recordingDir(){java.io.File d=new java.io.File(getFilesDir(),"recordings");d.mkdirs();return d;}
  private String recordTime(){long t=recordStarted==0?0:Math.max(0,(SystemClock.elapsedRealtime()-recordStarted)/1000);return String.format(Locale.US,"%02d:%02d",t/60,t%60);}
  private void updateRecordingLabel(){
@@ -530,8 +531,8 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
   LinearLayout l=dialogBox();EditText title=field(replayTitle,"Rótulo de repetición");title.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(24)});
   Spinner design=choices(new String[]{"Cuervos Red","Gold TV","Arena Blue"},replayDesign);Spinner speed=choices(new String[]{"0.5× · lenta","1× · normal","1.5× · rápida"},replaySpeed);
   CheckBox sponsorBox=new CheckBox(this);sponsorBox.setText("Mostrar nombre del patrocinador");sponsorBox.setChecked(replaySponsor);
-  l.addView(title);l.addView(design);l.addView(speed);EditText start=field(String.valueOf(replayStart),"Iniciar en segundo");start.setInputType(InputType.TYPE_CLASS_NUMBER);l.addView(text("Iniciar en segundo del MP4",13));l.addView(start);Spinner duration=choices(new String[]{"5 segundos","10 segundos","15 segundos","30 segundos"},replayLength==5?0:replayLength==10?1:replayLength==30?3:2);l.addView(duration);l.addView(sponsorBox);l.addView(text("Reproduce un MP4 finalizado sobre la cámara. El clip no aporta audio; durante el directo se conserva el estado del micrófono. La duración elegida es el tiempo en pantalla.",13));
-  ScrollView sc=new ScrollView(this);sc.addView(l);AlertDialog d=new AlertDialog.Builder(this).setTitle("Estudio de repeticiones").setView(sc).setNegativeButton("Cerrar",null).setPositiveButton("Elegir clip",null).create();d.setOnShowListener(x->d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{try{int n=Integer.parseInt(start.getText().toString().trim());if(n<0||n>36000)throw new NumberFormatException();replayStart=n;}catch(NumberFormatException e){start.setError("Introduce un segundo entre 0 y 36000");return;}String t=title.getText().toString().trim();replayTitle=t.isEmpty()?"REPETICIÓN":t;replayDesign=design.getSelectedItemPosition();replaySpeed=speed.getSelectedItemPosition();replayLength=new int[]{5,10,15,30}[duration.getSelectedItemPosition()];replaySponsor=sponsorBox.isChecked();saveStudio();d.dismiss();recordingsDialog(true);}));d.show();
+  l.addView(title);l.addView(design);l.addView(speed);Spinner transition=choices(new String[]{"Corte directo","Fundido suave · 350 ms"},replayTransition);l.addView(transition);EditText start=field(String.valueOf(replayStart),"Iniciar en segundo");start.setInputType(InputType.TYPE_CLASS_NUMBER);l.addView(text("Iniciar en segundo del MP4",13));l.addView(start);Spinner duration=choices(new String[]{"5 segundos","10 segundos","15 segundos","30 segundos"},replayLength==5?0:replayLength==10?1:replayLength==30?3:2);l.addView(duration);l.addView(sponsorBox);l.addView(text("Reproduce un MP4 finalizado sobre la cámara. El clip no aporta audio; durante el directo se conserva el estado del micrófono. La duración elegida es el tiempo en pantalla.",13));
+  ScrollView sc=new ScrollView(this);sc.addView(l);AlertDialog d=new AlertDialog.Builder(this).setTitle("Estudio de repeticiones").setView(sc).setNegativeButton("Cerrar",null).setPositiveButton("Elegir clip",null).create();d.setOnShowListener(x->d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{try{int n=Integer.parseInt(start.getText().toString().trim());if(n<0||n>36000)throw new NumberFormatException();replayStart=n;}catch(NumberFormatException e){start.setError("Introduce un segundo entre 0 y 36000");return;}String t=title.getText().toString().trim();replayTitle=t.isEmpty()?"REPETICIÓN":t;replayDesign=design.getSelectedItemPosition();replaySpeed=speed.getSelectedItemPosition();replayLength=new int[]{5,10,15,30}[duration.getSelectedItemPosition()];replayTransition=transition.getSelectedItemPosition();replaySponsor=sponsorBox.isChecked();saveStudio();d.dismiss();recordingsDialog(true);}));d.show();
  }
  private void confirmReplay(java.io.File file){
   if(replayActive||connecting||camera.isRecording()||!active||!surface||!camera.isOnPreview()){say("Finaliza la grabación o conexión antes de repetir");return;}
@@ -551,7 +552,7 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
     try{
      replaySurface=new android.view.Surface(texture);android.media.MediaPlayer player=new android.media.MediaPlayer();replayPlayer=player;player.setDataSource(file.getAbsolutePath());player.setSurface(replaySurface);player.setVolume(0f,0f);
      player.setOnPreparedListener(p->{if(!replayActive||gen!=replayGeneration)return;try{if(replayStart*1000L>=p.getDuration()){finishReplay("El segundo inicial está fuera del clip");return;}if(replayStart>0){p.setOnSeekCompleteListener(mp->{if(gen==replayGeneration&&replayActive)playReplay(mp,gen);});if(Build.VERSION.SDK_INT>=26)p.seekTo(replayStart*1000L,android.media.MediaPlayer.SEEK_CLOSEST);else p.seekTo(replayStart*1000);}else playReplay(p,gen);}catch(Exception e){finishReplay("No se pudo preparar el fragmento");}});
-     player.setOnCompletionListener(p->{if(gen==replayGeneration)finishReplay("De vuelta a la cámara");});player.setOnErrorListener((p,w,e)->{if(gen==replayGeneration)finishReplay("No se pudo reproducir el clip");return true;});player.prepareAsync();
+     player.setOnCompletionListener(p->{if(gen==replayGeneration)endReplayNaturally();});player.setOnErrorListener((p,w,e)->{if(gen==replayGeneration)finishReplay("No se pudo reproducir el clip");return true;});player.prepareAsync();
     }catch(Exception e){finishReplay("No se pudo preparar el clip");}
    });
    replayVideo.setAlpha(0f);replayVideo.setScale(100f,100f);replayVideo.setPosition(0f,0f);
@@ -559,10 +560,11 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
    camera.getGlInterface().addFilter(replayVideo);camera.getGlInterface().addFilter(replayLabel);handler.postDelayed(replayTimeout,10000);setDrawerOpen(false);say("Preparando repetición");
   }catch(Exception e){finishReplay("Repetición no disponible");}
  }
- private void playReplay(android.media.MediaPlayer p,int gen){if(gen!=replayGeneration||!replayActive)return;try{p.setPlaybackParams(new android.media.PlaybackParams().setSpeed(new float[]{0.5f,1f,1.5f}[replaySpeed]).setPitch(1f));p.start();replayReady=true;replayVideo.setAlpha(1f);replayLabel.setAlpha(1f);handler.removeCallbacks(replayTimeout);handler.postDelayed(replayTimeout,replayLength*1000L);}catch(Exception e){finishReplay("Velocidad no compatible");}}
+ private void playReplay(android.media.MediaPlayer p,int gen){if(gen!=replayGeneration||!replayActive)return;try{p.setPlaybackParams(new android.media.PlaybackParams().setSpeed(new float[]{0.5f,1f,1.5f}[replaySpeed]).setPitch(1f));p.start();replayReady=true;replayLabel.setAlpha(1f);if(replayTransition==0)replayVideo.setAlpha(1f);else{replayAnimator=android.animation.ValueAnimator.ofFloat(0f,1f);replayAnimator.setDuration(350);replayAnimator.addUpdateListener(anim->{if(gen==replayGeneration&&replayActive&&replayVideo!=null)replayVideo.setAlpha((Float)anim.getAnimatedValue());});replayAnimator.start();}handler.removeCallbacks(replayTimeout);handler.postDelayed(replayTimeout,replayLength*1000L);}catch(Exception e){finishReplay("Velocidad no compatible");}}
+ private void endReplayNaturally(){if(!replayActive)return;if(replayTransition==0||!replayReady||replayVideo==null){finishReplay("De vuelta a la cámara");return;}handler.removeCallbacks(replayTimeout);if(replayAnimator!=null)replayAnimator.cancel();final int gen=replayGeneration;replayAnimator=android.animation.ValueAnimator.ofFloat(1f,0f);replayAnimator.setDuration(350);replayAnimator.addUpdateListener(anim->{if(gen==replayGeneration&&replayVideo!=null)replayVideo.setAlpha((Float)anim.getAnimatedValue());});replayAnimator.addListener(new android.animation.AnimatorListenerAdapter(){@Override public void onAnimationEnd(android.animation.Animator anim){if(gen==replayGeneration&&replayActive){replayAnimator=null;finishReplay("De vuelta a la cámara");}}});replayAnimator.start();}
  private void finishReplay(String message){
   if(!replayActive&&replayPlayer==null)return;
-  replayActive=false;replayReady=false;replayGeneration++;handler.removeCallbacks(replayTimeout);
+  replayActive=false;replayReady=false;replayGeneration++;handler.removeCallbacks(replayTimeout);if(replayAnimator!=null){replayAnimator.cancel();replayAnimator=null;}
   if(replayPlayer!=null){try{replayPlayer.release();}catch(Exception ignored){}replayPlayer=null;}
   if(replaySurface!=null){replaySurface.release();replaySurface=null;}
   if(camera!=null){try{if(replayLabel!=null)camera.getGlInterface().removeFilter(replayLabel);if(replayVideo!=null)camera.getGlInterface().removeFilter(replayVideo);}catch(Exception ignored){}}
