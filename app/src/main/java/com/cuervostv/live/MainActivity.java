@@ -39,6 +39,7 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
  private boolean replayActive=false,replayReady=false;
  private int replayGeneration=0,replayDesign=0,replaySpeed=1,replayStart=0,replayLength=15,replayTransition=1;
  private android.animation.ValueAnimator replayAnimator;
+ private boolean replayEnding=false;
  private String replayTitle="REPETICIÓN";
  private boolean replaySponsor=false;
  private final Runnable replayTimeout=()->{if(replayReady)endReplayNaturally();else finishReplay("El clip tardó demasiado en cargar");};
@@ -545,7 +546,7 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
  }
  private void beginReplay(java.io.File file){
   if(replayActive||!active||!surface||camera.isRecording()||connecting)return;
-  clearGraphics();replayActive=true;replayReady=false;final int gen=++replayGeneration;
+  clearGraphics();replayActive=true;replayReady=false;replayEnding=false;final int gen=++replayGeneration;
   try{
    replayVideo=new com.pedro.encoder.input.gl.render.filters.object.SurfaceFilterRender(texture->{
     if(!replayActive||gen!=replayGeneration)return;
@@ -561,10 +562,10 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
   }catch(Exception e){finishReplay("Repetición no disponible");}
  }
  private void playReplay(android.media.MediaPlayer p,int gen){if(gen!=replayGeneration||!replayActive)return;try{p.setPlaybackParams(new android.media.PlaybackParams().setSpeed(new float[]{0.5f,1f,1.5f}[replaySpeed]).setPitch(1f));p.start();replayReady=true;replayLabel.setAlpha(1f);if(replayTransition==0)replayVideo.setAlpha(1f);else{replayAnimator=android.animation.ValueAnimator.ofFloat(0f,1f);replayAnimator.setDuration(350);replayAnimator.addUpdateListener(anim->{if(gen==replayGeneration&&replayActive&&replayVideo!=null)replayVideo.setAlpha((Float)anim.getAnimatedValue());});replayAnimator.start();}handler.removeCallbacks(replayTimeout);handler.postDelayed(replayTimeout,replayLength*1000L);}catch(Exception e){finishReplay("Velocidad no compatible");}}
- private void endReplayNaturally(){if(!replayActive)return;if(replayTransition==0||!replayReady||replayVideo==null){finishReplay("De vuelta a la cámara");return;}handler.removeCallbacks(replayTimeout);if(replayAnimator!=null)replayAnimator.cancel();final int gen=replayGeneration;replayAnimator=android.animation.ValueAnimator.ofFloat(1f,0f);replayAnimator.setDuration(350);replayAnimator.addUpdateListener(anim->{if(gen==replayGeneration&&replayVideo!=null)replayVideo.setAlpha((Float)anim.getAnimatedValue());});replayAnimator.addListener(new android.animation.AnimatorListenerAdapter(){@Override public void onAnimationEnd(android.animation.Animator anim){if(gen==replayGeneration&&replayActive){replayAnimator=null;finishReplay("De vuelta a la cámara");}}});replayAnimator.start();}
+ private void endReplayNaturally(){if(!replayActive||replayEnding)return;replayEnding=true;if(replayTransition==0||!replayReady||replayVideo==null){finishReplay("De vuelta a la cámara");return;}handler.removeCallbacks(replayTimeout);if(replayAnimator!=null)replayAnimator.cancel();final int gen=replayGeneration;replayAnimator=android.animation.ValueAnimator.ofFloat(1f,0f);replayAnimator.setDuration(350);replayAnimator.addUpdateListener(anim->{if(gen==replayGeneration&&replayVideo!=null)replayVideo.setAlpha((Float)anim.getAnimatedValue());});replayAnimator.addListener(new android.animation.AnimatorListenerAdapter(){@Override public void onAnimationEnd(android.animation.Animator anim){if(gen==replayGeneration&&replayActive){replayAnimator=null;finishReplay("De vuelta a la cámara");}}});replayAnimator.start();}
  private void finishReplay(String message){
   if(!replayActive&&replayPlayer==null)return;
-  replayActive=false;replayReady=false;replayGeneration++;handler.removeCallbacks(replayTimeout);if(replayAnimator!=null){replayAnimator.cancel();replayAnimator=null;}
+  replayActive=false;replayReady=false;replayEnding=false;replayGeneration++;handler.removeCallbacks(replayTimeout);if(replayAnimator!=null){replayAnimator.cancel();replayAnimator=null;}
   if(replayPlayer!=null){try{replayPlayer.release();}catch(Exception ignored){}replayPlayer=null;}
   if(replaySurface!=null){replaySurface.release();replaySurface=null;}
   if(camera!=null){try{if(replayLabel!=null)camera.getGlInterface().removeFilter(replayLabel);if(replayVideo!=null)camera.getGlInterface().removeFilter(replayVideo);}catch(Exception ignored){}}
