@@ -27,9 +27,16 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
  private static final String FB_SERVER="rtmps://live-api-s.facebook.com:443/rtmp/";
  private String home="LOCAL", away="VISITA", endpoint="", streamServer=FB_SERVER;
  private long lastBitrateUpdate=0;
- private static final String[] DESIGNS={"Rojo Cuervos","Azul deportivo","Verde cancha","Cuervos Original (doble fila)","Estadio Pro","Minimal HD","Nocturno Gold"};
- private static final String[] LOGO_FILES={"liga.png","local.png","visitante.png"};
- private final Bitmap[] logos=new Bitmap[3];
+ private static final String[] DESIGNS={"Rojo Cuervos","Azul deportivo","Verde cancha","Cuervos Original (doble fila)","Estadio Pro","Minimal HD","Nocturno Gold","Arena Neon","Liga Elite","Clásico vertical","Panorámico TV","Copa Diamante"};
+ private static final String[] PERIODS={"1T","MT","2T","FT","TE1","TE2","PEN"};
+ private static final String[] COLOR_NAMES={"Rojo","Azul","Verde","Amarillo","Blanco","Negro","Morado","Naranja","Turquesa"};
+ private static final int[] COLORS={0xffe53935,0xff2563eb,0xff16a34a,0xfffacc15,0xfff5f5f5,0xff202124,0xff9333ea,0xfff97316,0xff06b6d4};
+ private int period=0,homeColor=0,awayColor=4,position=0,scalePercent=100;
+ private boolean visibleScore=true,showPeriod=true,showSponsor=false;
+ private String sponsor="";
+ private float zoomLevel=1f;
+ private static final String[] LOGO_FILES={"liga.png","local.png","visitante.png","patrocinador.png"};
+ private final Bitmap[] logos=new Bitmap[LOGO_FILES.length];
  private int a=0,b=0, style=0, quality=1;
  private long elapsed=0, startedAt=0;
  private boolean ticking=false, surface=false, active=false, muted=false, stopping=false, connecting=false;
@@ -44,20 +51,21 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
  LinearLayout root=row();root.setBackgroundColor(0xff101010);setContentView(root);
  LinearLayout left=new LinearLayout(this);left.setOrientation(1);root.addView(left,new LinearLayout.LayoutParams(0,-1,2));
  status=text("CUERVOS TV  •  Cámara pendiente",14);left.addView(status);
- preview=new OpenGlView(this);left.addView(preview,new LinearLayout.LayoutParams(-1,0,1));camera=new RtmpCamera2(preview,this);preview.getHolder().addCallback(this);
- LinearLayout lr=row();left.addView(lr);add(lr,button("Cambiar cámara",()->{if(camera.isOnPreview()||camera.isStreaming()){try{camera.switchCamera();}catch(Exception e){say("No se pudo cambiar de cámara");}}}));mic=button("Micrófono ON",()->{muted=!muted;applyMute();});add(lr,mic);live=button("Transmitir",()->{if(camera.isStreaming()||connecting)stop("Transmisión finalizada");else confirmStart();});add(lr,live);
+ preview=new OpenGlView(this);left.addView(preview,new LinearLayout.LayoutParams(-1,0,1));camera=new RtmpCamera2(preview,this);preview.getHolder().addCallback(this);preview.setOnTouchListener((view,event)->{if(event.getPointerCount()>1&&camera!=null&&(camera.isOnPreview()||camera.isStreaming())){try{camera.setZoom(event);}catch(Exception ignored){}return true;}return false;});
+ LinearLayout lr=row();left.addView(lr);add(lr,button("Cambiar cámara",()->{if(camera.isOnPreview()||camera.isStreaming()){try{camera.switchCamera();zoomLevel=1f;}catch(Exception e){say("No se pudo cambiar de cámara");}}}));mic=button("Micrófono ON",()->{muted=!muted;applyMute();});add(lr,mic);live=button("Transmitir",()->{if(camera.isStreaming()||connecting)stop("Transmisión finalizada");else confirmStart();});add(lr,live);
+ LinearLayout zr=row();left.addView(zr);add(zr,button("Zoom −",()->changeZoom(-0.25f)));add(zr,button("1×",()->changeZoom(0f)));add(zr,button("Zoom +",()->changeZoom(0.25f)));
  ScrollView scroll=new ScrollView(this);root.addView(scroll,new LinearLayout.LayoutParams(0,-1,1));LinearLayout panel=new LinearLayout(this);panel.setOrientation(1);panel.setPadding(dp(8),dp(4),dp(8),dp(4));scroll.addView(panel);
  panel.addView(text("CONTROL DEL PARTIDO",16));score=text("",22);panel.addView(score);clock=text("",19);panel.addView(clock);
  LinearLayout r=row();panel.addView(r);add(r,button("Local +",()->{a=Math.min(99,a+1);refresh();saveMatch();}));add(r,button("Visita +",()->{b=Math.min(99,b+1);refresh();saveMatch();}));
  r=row();panel.addView(r);add(r,button("Local −",()->{a=Math.max(0,a-1);refresh();saveMatch();}));add(r,button("Visita −",()->{b=Math.max(0,b-1);refresh();saveMatch();}));
- r=row();panel.addView(r);add(r,button("Iniciar / pausa",()->{if(ticking){elapsed+=SystemClock.elapsedRealtime()-startedAt;ticking=false;}else{startedAt=SystemClock.elapsedRealtime();ticking=true;}refresh();saveMatch();}));add(r,button("Reiniciar",()->new AlertDialog.Builder(this).setMessage("¿Reiniciar marcador y reloj?").setNegativeButton("Cancelar",null).setPositiveButton("Reiniciar",(d,w)->{a=b=0;elapsed=0;ticking=false;refresh();saveMatch();}).show()));
- panel.addView(button("Equipos y diseño",this::teamsDialog));panel.addView(button("Escudos y logotipo",this::logosDialog));panel.addView(button("Servidor y calidad",this::serverDialog));
+ r=row();panel.addView(r);add(r,button("Iniciar / pausa",()->{if(ticking){elapsed+=SystemClock.elapsedRealtime()-startedAt;ticking=false;}else{startedAt=SystemClock.elapsedRealtime();ticking=true;}refresh();saveMatch();}));add(r,button("Reiniciar",()->new AlertDialog.Builder(this).setMessage("¿Reiniciar marcador y reloj?").setNegativeButton("Cancelar",null).setPositiveButton("Reiniciar",(d,w)->{a=b=0;elapsed=0;ticking=false;period=0;refresh();saveMatch();}).show()));
+ panel.addView(button("Tiempo del partido · 1T / 2T",this::periodDialog));panel.addView(button("Equipos y diseño",this::teamsDialog));panel.addView(button("Posición, tamaño y colores",this::appearanceDialog));panel.addView(button("Publicidad y patrocinador",this::sponsorDialog));panel.addView(button("Escudos y logotipo",this::logosDialog));panel.addView(button("Servidor y calidad",this::serverDialog));
  panel.addView(button("Privacidad",()->open("privacidad.html")));panel.addView(button("Eliminación de datos",()->open("eliminacion.html")));
  refresh();handler.post(ticker);askPermissions();}
  private void fullScreen(){getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION);}
  @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);if(focused)fullScreen();}
- private void restoreMatch(){android.content.SharedPreferences p=getSharedPreferences("match",MODE_PRIVATE);home=team(p.getString("home","LOCAL"),"LOCAL");away=team(p.getString("away","VISITA"),"VISITA");a=Math.max(0,Math.min(99,p.getInt("homeScore",0)));b=Math.max(0,Math.min(99,p.getInt("awayScore",0)));style=Math.max(0,Math.min(DESIGNS.length-1,p.getInt("style",0)));elapsed=Math.max(0L,p.getLong("elapsed",0L));ticking=false;quality=Math.max(0,Math.min(2,getSharedPreferences("settings",MODE_PRIVATE).getInt("quality",1)));}
- private void saveMatch(){getSharedPreferences("match",MODE_PRIVATE).edit().putString("home",home).putString("away",away).putInt("homeScore",a).putInt("awayScore",b).putInt("style",style).putLong("elapsed",elapsed+(ticking?SystemClock.elapsedRealtime()-startedAt:0L)).apply();}
+ private void restoreMatch(){android.content.SharedPreferences p=getSharedPreferences("match",MODE_PRIVATE);home=team(p.getString("home","LOCAL"),"LOCAL");away=team(p.getString("away","VISITA"),"VISITA");a=Math.max(0,Math.min(99,p.getInt("homeScore",0)));b=Math.max(0,Math.min(99,p.getInt("awayScore",0)));style=Math.max(0,Math.min(DESIGNS.length-1,p.getInt("style",0)));elapsed=Math.max(0L,p.getLong("elapsed",0L));ticking=false;period=clamp(p.getInt("period",0),0,PERIODS.length-1);homeColor=clamp(p.getInt("homeColor",0),0,COLORS.length-1);awayColor=clamp(p.getInt("awayColor",4),0,COLORS.length-1);position=clamp(p.getInt("position",0),0,5);scalePercent=clamp(p.getInt("scalePercent",100),50,150);visibleScore=p.getBoolean("visibleScore",true);showPeriod=p.getBoolean("showPeriod",true);showSponsor=p.getBoolean("showSponsor",false);sponsor=p.getString("sponsor","");quality=Math.max(0,Math.min(2,getSharedPreferences("settings",MODE_PRIVATE).getInt("quality",1)));}
+ private void saveMatch(){getSharedPreferences("match",MODE_PRIVATE).edit().putString("home",home).putString("away",away).putInt("homeScore",a).putInt("awayScore",b).putInt("style",style).putInt("period",period).putInt("homeColor",homeColor).putInt("awayColor",awayColor).putInt("position",position).putInt("scalePercent",scalePercent).putBoolean("visibleScore",visibleScore).putBoolean("showPeriod",showPeriod).putBoolean("showSponsor",showSponsor).putString("sponsor",sponsor).putLong("elapsed",elapsed+(ticking?SystemClock.elapsedRealtime()-startedAt:0L)).apply();}
  private void open(String page){startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://cuervostv.github.io/Cuervos-tv-legal/"+page)));}
  private void say(String s){status.setText("CUERVOS TV  •  "+s);}
  private boolean permitted(){return checkSelfPermission(Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED&&checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED;}
@@ -72,14 +80,19 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
  private void startPreview(){if(camera==null||!surface||!active||!permitted()||camera.isOnPreview()||camera.isStreaming())return;try{camera.startPreview();attachOverlay();say("Vista previa");}catch(Exception e){say("Cámara no disponible");}}
  private int seconds(){return (int)((elapsed+(ticking?SystemClock.elapsedRealtime()-startedAt:0))/1000);}
  private String time(){int s=seconds();return String.format(Locale.US,"%02d:%02d",s/60,s%60);}
- private void refresh(){score.setText(home+"  "+a+" : "+b+"  "+away);clock.setText(time());if(overlay!=null)updateOverlay();}
+ private void refresh(){score.setText(home+"  "+a+" : "+b+"  "+away);clock.setText(PERIODS[period]+"  ·  "+time());if(overlay!=null)updateOverlay();}
  private void attachOverlay(){overlay=new ImageObjectFilterRender();updateOverlay();camera.getGlInterface().setFilter(overlay);}
  private void updateOverlay(){
-  Bitmap img=renderScore(style,home,away);
+  Bitmap img=visibleScore?renderScore(style,home,away):Bitmap.createBitmap(2,2,Bitmap.Config.ARGB_8888);
   overlay.setImage(img);
-  float w=style==3?25f:style==6?42f:style==5?46f:65f;
-  overlay.setScale(w,w*16f/9f*img.getHeight()/img.getWidth());
-  overlay.setPosition(2f,3f);
+  float base=style==3||style==9?25f:style==6||style==8||style==11?48f:style==5?46f:65f;
+  float ratio=16f/9f*img.getHeight()/img.getWidth();
+  float w=Math.min(Math.min(96f,94f/ratio),base*scalePercent/100f);
+  float h=w*ratio;
+  overlay.setScale(w,h);
+  float x=position%3==0?2f:position%3==1?(100f-w)/2f:98f-w;
+  float y=position<3?3f:97f-h;
+  overlay.setPosition(Math.max(0,x),Math.max(0,y));
  }
  private void rect(Canvas c,Paint p,float l,float t,float r,float b,int color){p.setColor(color);c.drawRect(l,t,r,b,p);}
  private void round(Canvas c,Paint p,float l,float t,float r,float b,float radius,int color){p.setColor(color);c.drawRoundRect(l,t,r,b,radius,radius,p);}
@@ -93,54 +106,99 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
   p.setColor(Color.WHITE);c.drawBitmap(b,null,new RectF(x,y,x+w,y+h),p);
  }
  private Bitmap renderScore(int design,String h,String v){
-  boolean original=design==3;int w=960,ht=original?450:design==6?180:120;
+  boolean original=design==3;int w=960,ht=original?450:design==9?340:design==6||design==8||design==11?180:120;
   Bitmap img=Bitmap.createBitmap(w,ht,Bitmap.Config.ARGB_8888);Canvas c=new Canvas(img);Paint p=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
-  int white=Color.WHITE,black=Color.BLACK,light=0xffeeeeee;String scoreText=a+"  –  "+b;
+  int white=Color.WHITE,black=Color.BLACK,light=0xffeeeeee;String scoreText=a+"  –  "+b;String stamp=showPeriod?PERIODS[period]+"  ·  "+time():time();
   if(original){
    c.drawColor(black);
    rect(c,p,0,0,380,225,0xffff4145);rect(c,p,0,225,380,450,light);
    if(logos[0]!=null)logo(c,p,logos[0],20,15,360,210);else{word(c,p,"CUERVOS",190,85,65,350,white,true);word(c,p,"TV",190,160,78,350,white,true);}
-   word(c,p,time(),190,337,108,355,black,false);
-   if(logos[1]!=null)logo(c,p,logos[1],400,15,635,210);else word(c,p,h,517,112,42,230,white,true);
-   if(logos[2]!=null)logo(c,p,logos[2],400,240,635,435);else word(c,p,v,517,337,42,230,white,true);
+   word(c,p,stamp,190,337,90,355,black,false);
+   if(logos[1]!=null){logo(c,p,logos[1],400,15,635,165);word(c,p,h,517,192,35,230,white,true);}else word(c,p,h,517,112,42,230,white,true);
+   if(logos[2]!=null){logo(c,p,logos[2],400,240,635,390);word(c,p,v,517,416,35,230,white,true);}else word(c,p,v,517,337,42,230,white,true);
    rect(c,p,655,0,960,450,light);
-   rect(c,p,655,0,680,112.5f,white);rect(c,p,655,112.5f,680,225,Color.RED);
-   rect(c,p,655,225,680,337.5f,white);rect(c,p,655,337.5f,680,450,white);
+   rect(c,p,655,0,680,225,COLORS[homeColor]);rect(c,p,655,225,680,450,COLORS[awayColor]);
    rect(c,p,692,223,948,227,black);word(c,p,String.valueOf(a),820,112,175,260,black,true);word(c,p,String.valueOf(b),820,337,175,260,black,true);
   }else if(design<=2){
    int accent=design==0?0xffc91e35:design==1?0xff174b99:0xff146b48;
    round(c,p,0,0,960,120,14,0xee111111);round(c,p,0,0,960,28,10,accent);
-   word(c,p,"CUERVOS TV  •  "+time(),480,14,21,520,white,true);
+   word(c,p,"CUERVOS TV  •  "+stamp,480,14,21,520,white,true);
    logo(c,p,logos[0],12,2,42,26);logo(c,p,logos[1],16,38,86,110);logo(c,p,logos[2],874,38,944,110);
    word(c,p,h,205,76,34,232,white,true);word(c,p,v,755,76,34,232,white,true);word(c,p,scoreText,480,77,48,250,white,true);
   }else if(design==4){
    round(c,p,0,0,960,120,12,0xff102744);rect(c,p,0,0,960,8,0xff00d2ff);
    rect(c,p,340,8,620,84,0xfff4f7fa);rect(c,p,340,84,620,120,0xff00d2ff);
    logo(c,p,logos[1],12,25,85,106);logo(c,p,logos[2],875,25,948,106);
-   word(c,p,h,215,62,40,235,white,true);word(c,p,v,745,62,40,235,white,true);word(c,p,scoreText,480,47,55,260,black,true);word(c,p,time(),480,101,27,270,black,true);
+   word(c,p,h,215,62,40,235,white,true);word(c,p,v,745,62,40,235,white,true);word(c,p,scoreText,480,47,55,260,black,true);word(c,p,stamp,480,101,27,270,black,true);
   }else if(design==5){
    round(c,p,0,15,960,105,18,0xeef5f5f5);round(c,p,337,15,623,105,18,0xff101820);
    logo(c,p,logos[1],10,24,80,96);logo(c,p,logos[2],880,24,950,96);
    word(c,p,h,210,60,40,240,black,true);word(c,p,v,750,60,40,240,black,true);
-   word(c,p,scoreText,480,47,48,265,white,true);word(c,p,time(),480,83,23,250,0xffc9d2da,false);
-  }else{
+   word(c,p,scoreText,480,47,48,265,white,true);word(c,p,stamp,480,83,23,250,0xffc9d2da,false);
+  }else if(design==6){
    round(c,p,0,0,960,180,15,0xf5101010);rect(c,p,0,0,960,6,0xffd6af55);rect(c,p,0,174,960,180,0xffd6af55);
-   logo(c,p,logos[0],12,10,100,50);word(c,p,"CUERVOS TV  •  "+time(),480,33,30,700,0xffe6c56f,true);
+   logo(c,p,logos[0],12,10,100,50);word(c,p,"CUERVOS TV  •  "+stamp,480,33,30,700,0xffe6c56f,true);
    rect(c,p,340,59,620,165,0xff222222);logo(c,p,logos[1],15,70,108,162);logo(c,p,logos[2],852,70,945,162);
    word(c,p,h,220,112,38,210,white,true);word(c,p,v,740,112,38,210,white,true);word(c,p,scoreText,480,112,70,270,0xffe6c56f,true);
+  }else if(design==7){
+   round(c,p,0,0,960,120,20,0xff15162d);
+   Paint neon=new Paint(Paint.ANTI_ALIAS_FLAG);neon.setShader(new LinearGradient(0,0,960,120,new int[]{0xffed26bd,0xff6424ef,0xff00d8e8},null,Shader.TileMode.CLAMP));
+   c.drawRoundRect(0,0,960,7,4,4,neon);c.drawRoundRect(0,113,960,120,4,4,neon);
+   round(c,p,340,14,620,106,16,0xff252344);
+   logo(c,p,logos[1],16,18,96,103);logo(c,p,logos[2],864,18,944,103);
+   word(c,p,h,218,60,37,220,white,true);word(c,p,v,742,60,37,220,white,true);
+   word(c,p,scoreText,480,42,54,260,white,true);word(c,p,stamp,480,82,26,260,0xff65f4ff,true);
+  }else if(design==8){
+   round(c,p,0,0,960,180,14,0xff082b39);
+   rect(c,p,0,0,960,46,0xfff3f6f4);logo(c,p,logos[0],12,4,96,42);
+   word(c,p,"LIGA ELITE  •  "+stamp,480,23,30,720,0xff082b39,true);
+   rect(c,p,20,60,468,165,0xff125244);rect(c,p,492,60,940,165,0xff125244);
+   logo(c,p,logos[1],27,70,105,154);logo(c,p,logos[2],855,70,933,154);
+   word(c,p,h,218,112,38,210,white,true);word(c,p,v,742,112,38,210,white,true);
+   rect(c,p,360,60,600,165,0xff0a1b20);word(c,p,scoreText,480,112,62,225,white,true);
+  }else if(design==9){
+   round(c,p,0,0,960,340,14,0xff161c24);rect(c,p,0,0,960,66,0xfff2f4f7);
+   logo(c,p,logos[0],15,8,115,58);word(c,p,stamp,510,33,42,790,0xff161c24,true);
+   rect(c,p,0,66,24,203,COLORS[homeColor]);rect(c,p,0,203,24,340,COLORS[awayColor]);
+   logo(c,p,logos[1],36,76,160,194);logo(c,p,logos[2],36,213,160,331);
+   word(c,p,h,405,135,56,455,white,true);word(c,p,v,405,271,56,455,white,true);
+   rect(c,p,735,66,960,340,0xfff2f4f7);rect(c,p,735,201,960,205,0xff161c24);
+   word(c,p,String.valueOf(a),847,135,98,210,black,true);word(c,p,String.valueOf(b),847,271,98,210,black,true);
+  }else if(design==10){
+   round(c,p,0,0,960,120,7,0xff0d172b);
+   rect(c,p,0,0,150,120,0xffeaeef5);word(c,p,stamp,75,60,32,135,black,true);
+   logo(c,p,logos[1],164,21,235,99);logo(c,p,logos[2],725,21,796,99);
+   word(c,p,h,323,60,34,165,white,true);word(c,p,v,637,60,34,165,white,true);
+   rect(c,p,410,8,550,112,0xffeaeef5);word(c,p,scoreText,480,60,44,130,black,true);
+   logo(c,p,logos[0],806,15,946,105);if(logos[0]==null)word(c,p,"CUERVOS",880,60,26,135,white,true);
+  }else{
+   round(c,p,0,0,960,180,25,0xff241b48);
+   Paint grad=new Paint(Paint.ANTI_ALIAS_FLAG);grad.setShader(new LinearGradient(0,0,960,180,new int[]{0xff513b98,0xff1c2856,0xff4656a6},null,Shader.TileMode.CLAMP));c.drawRoundRect(0,0,960,180,25,25,grad);
+   round(c,p,310,12,650,168,22,0xffeef5ff);word(c,p,stamp,480,43,30,320,0xff27325a,true);
+   word(c,p,scoreText,480,109,68,320,0xff27325a,true);
+   logo(c,p,logos[1],104,12,206,109);logo(c,p,logos[2],754,12,856,109);
+   word(c,p,h,155,137,39,285,white,true);word(c,p,v,805,137,39,285,white,true);
+  }
+  if(!original&&design!=9){rect(c,p,12,ht-7,Math.min(220,w),ht,COLORS[homeColor]);rect(c,p,w-220,ht-7,w-12,ht,COLORS[awayColor]);}
+  if(showSponsor&&(!sponsor.isEmpty()||logos[3]!=null)){
+   int sh=original||design==9?92:68;
+   Bitmap combined=Bitmap.createBitmap(w,ht+sh,Bitmap.Config.ARGB_8888);Canvas cc=new Canvas(combined);cc.drawBitmap(img,0,0,null);img.recycle();
+   round(cc,p,0,ht+4,w,ht+sh,12,0xee101820);logo(cc,p,logos[3],12,ht+8,155,ht+sh-4);
+   word(cc,p,sponsor.isEmpty()?"PATROCINADOR":"Presentado por "+sponsor,logos[3]==null?480:550,ht+sh/2f,original||design==9?40:30,logos[3]==null?920:780,white,true);
+   return combined;
   }
   return img;
  }
  private void loadLogos(){for(int i=0;i<logos.length;i++){java.io.File f=new java.io.File(getFilesDir(),LOGO_FILES[i]);if(f.isFile())logos[i]=BitmapFactory.decodeFile(f.getAbsolutePath());}}
  private void logosDialog(){
   if(camera.isStreaming()||connecting){say("Selecciona los escudos antes de transmitir");return;}
-  LinearLayout l=dialogBox();String[] labels={"Logo de la liga","Escudo local","Escudo visitante"};
-  for(int i=0;i<3;i++){final int n=i;l.addView(button(labels[i]+(logos[i]!=null?" ✓":""),()->{Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT);intent.addCategory(Intent.CATEGORY_OPENABLE);intent.setType("image/*");try{startActivityForResult(intent,80+n);}catch(Exception e){say("No se pudo abrir el selector");}}));}
+  LinearLayout l=dialogBox();String[] labels={"Logo de la liga","Escudo local","Escudo visitante","Logo patrocinador"};
+  for(int i=0;i<logos.length;i++){final int n=i;l.addView(button(labels[i]+(logos[i]!=null?" ✓":""),()->{Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT);intent.addCategory(Intent.CATEGORY_OPENABLE);intent.setType("image/*");try{startActivityForResult(intent,80+n);}catch(Exception e){say("No se pudo abrir el selector");}}));}
   new AlertDialog.Builder(this).setTitle("Escudos y logotipo").setView(l).setNegativeButton("Cerrar",null).setNeutralButton("Quitar todos",(d,w)->{for(int i=0;i<logos.length;i++){deleteFile(LOGO_FILES[i]);logos[i]=null;}refresh();say("Escudos eliminados");}).show();
  }
  @Override protected void onActivityResult(int request,int result,Intent data){
   super.onActivityResult(request,result,data);int n=request-80;
-  if(n<0||n>=3||result!=RESULT_OK||data==null||data.getData()==null)return;
+  if(n<0||n>=logos.length||result!=RESULT_OK||data==null||data.getData()==null)return;
   Uri uri=data.getData();
   try{
    BitmapFactory.Options opt=new BitmapFactory.Options();opt.inJustDecodeBounds=true;
@@ -160,6 +218,48 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
  private LinearLayout dialogBox(){LinearLayout box=new LinearLayout(this);box.setOrientation(1);box.setPadding(dp(20),dp(8),dp(20),dp(8));return box;}
  private Spinner choices(String[] items,int selected){Spinner s=new Spinner(this);ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,items);s.setAdapter(adapter);s.setSelection(selected);return s;}
  private String team(String s,String fallback){s=s.trim();if(s.isEmpty())return fallback;return s.substring(0,Math.min(12,s.length())).toUpperCase(Locale.ROOT);}
+ private int clamp(int value,int min,int max){return Math.max(min,Math.min(max,value));}
+ private void changeZoom(float delta){
+  if(camera==null||(!camera.isOnPreview()&&!camera.isStreaming())){say("Activa la cámara");return;}
+  try{
+   float current=camera.getZoom();
+   float next=delta==0?1f:Math.max(1f,current+delta);
+   camera.setZoom(next);
+   zoomLevel=camera.getZoom();
+   if(!camera.isStreaming())say(String.format(Locale.US,"Zoom %.1f×",zoomLevel));
+  }catch(Exception e){if(!camera.isStreaming())say("Zoom no disponible en esta cámara");}
+ }
+ private void periodDialog(){
+  LinearLayout l=dialogBox();Spinner p=choices(new String[]{"1T · Primer tiempo","MT · Medio tiempo","2T · Segundo tiempo","FT · Final","TE1 · Extra 1","TE2 · Extra 2","PEN · Penaltis"},period);
+  EditText minutes=field(String.valueOf(seconds()/60),"Minutos");minutes.setInputType(InputType.TYPE_CLASS_NUMBER);
+  EditText secs=field(String.valueOf(seconds()%60),"Segundos");secs.setInputType(InputType.TYPE_CLASS_NUMBER);
+  CheckBox show=new CheckBox(this);show.setText("Mostrar periodo en el marcador");show.setChecked(showPeriod);
+  l.addView(p);l.addView(text("Ajustar reloj (se pausa al guardar)",14));LinearLayout rr=row();add(rr,minutes);add(rr,secs);l.addView(rr);
+  LinearLayout presets=row();add(presets,button("00:00",()->{minutes.setText("0");secs.setText("0");}));add(presets,button("45:00",()->{minutes.setText("45");secs.setText("0");}));add(presets,button("90:00",()->{minutes.setText("90");secs.setText("0");}));l.addView(presets);l.addView(show);
+  ScrollView sc=new ScrollView(this);sc.addView(l);AlertDialog d=new AlertDialog.Builder(this).setTitle("Tiempo del partido").setView(sc).setNegativeButton("Cancelar",null).setPositiveButton("Guardar",null).create();
+  d.setOnShowListener(x->d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+   try{int m=Integer.parseInt(minutes.getText().toString().trim()),sec=Integer.parseInt(secs.getText().toString().trim());
+    if(m<0||m>999||sec<0||sec>59){secs.setError("Minutos 0–999, segundos 0–59");return;}
+    period=p.getSelectedItemPosition();elapsed=(m*60L+sec)*1000L;ticking=false;showPeriod=show.isChecked();refresh();saveMatch();d.dismiss();
+   }catch(NumberFormatException e){minutes.setError("Introduce minutos y segundos válidos");}
+  }));d.show();
+ }
+ private void appearanceDialog(){
+  LinearLayout l=dialogBox();Spinner pos=choices(new String[]{"Arriba izquierda","Arriba centro","Arriba derecha","Abajo izquierda","Abajo centro","Abajo derecha"},position);
+  Spinner hc=choices(COLOR_NAMES,homeColor),ac=choices(COLOR_NAMES,awayColor);
+  TextView size=text("Tamaño "+scalePercent+"%",14);SeekBar bar=new SeekBar(this);bar.setMax(100);bar.setProgress(scalePercent-50);
+  bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar s,int value,boolean user){size.setText("Tamaño "+(value+50)+"%");}public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}});
+  CheckBox visible=new CheckBox(this);visible.setText("Mostrar marcador");visible.setChecked(visibleScore);
+  l.addView(text("Ubicación",14));l.addView(pos);l.addView(size);l.addView(bar);l.addView(text("Color local",14));l.addView(hc);l.addView(text("Color visitante",14));l.addView(ac);l.addView(visible);
+  ScrollView sc=new ScrollView(this);sc.addView(l);
+  new AlertDialog.Builder(this).setTitle("Apariencia del marcador").setView(sc).setNegativeButton("Cancelar",null).setPositiveButton("Aplicar",(d,w)->{position=pos.getSelectedItemPosition();scalePercent=50+bar.getProgress();homeColor=hc.getSelectedItemPosition();awayColor=ac.getSelectedItemPosition();visibleScore=visible.isChecked();refresh();saveMatch();}).show();
+ }
+ private void sponsorDialog(){
+  LinearLayout l=dialogBox();EditText name=field(sponsor,"Nombre del patrocinador");name.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(60)});
+  CheckBox show=new CheckBox(this);show.setText("Mostrar franja de patrocinador");show.setChecked(showSponsor);
+  l.addView(name);l.addView(show);l.addView(text("Agrega su imagen desde Escudos y logotipo. Usa únicamente imágenes autorizadas.",14));
+  new AlertDialog.Builder(this).setTitle("Publicidad del partido").setView(l).setNegativeButton("Cancelar",null).setPositiveButton("Aplicar",(d,w)->{sponsor=name.getText().toString().trim();showSponsor=show.isChecked();refresh();saveMatch();}).show();
+ }
  private void teamsDialog(){
   LinearLayout l=dialogBox();EditText h=field(home,"Equipo local"),v=field(away,"Equipo visitante");
   Spinner theme=choices(DESIGNS,style);ImageView sample=new ImageView(this);sample.setScaleType(ImageView.ScaleType.FIT_CENTER);sample.setAdjustViewBounds(true);
