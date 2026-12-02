@@ -24,7 +24,9 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
  private TextView status, score, clock;
  private Button live, mic;
  private final Handler handler = new Handler(Looper.getMainLooper());
- private String home="LOCAL", away="VISITA", endpoint="";
+ private static final String FB_SERVER="rtmps://live-api-s.facebook.com:443/rtmp/";
+ private String home="LOCAL", away="VISITA", endpoint="", streamServer=FB_SERVER;
+ private long lastBitrateUpdate=0;
  private int a=0,b=0, style=0, quality=1;
  private long elapsed=0, startedAt=0;
  private boolean ticking=false, surface=false, active=false, muted=false, stopping=false, connecting=false;
@@ -51,7 +53,7 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
  refresh();handler.post(ticker);askPermissions();}
  private void fullScreen(){getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION);}
  @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);if(focused)fullScreen();}
- private void restoreMatch(){android.content.SharedPreferences p=getSharedPreferences("match",MODE_PRIVATE);home=team(p.getString("home","LOCAL"),"LOCAL");away=team(p.getString("away","VISITA"),"VISITA");a=Math.max(0,Math.min(99,p.getInt("homeScore",0)));b=Math.max(0,Math.min(99,p.getInt("awayScore",0)));style=Math.max(0,Math.min(2,p.getInt("style",0)));elapsed=Math.max(0L,p.getLong("elapsed",0L));ticking=false;}
+ private void restoreMatch(){android.content.SharedPreferences p=getSharedPreferences("match",MODE_PRIVATE);home=team(p.getString("home","LOCAL"),"LOCAL");away=team(p.getString("away","VISITA"),"VISITA");a=Math.max(0,Math.min(99,p.getInt("homeScore",0)));b=Math.max(0,Math.min(99,p.getInt("awayScore",0)));style=Math.max(0,Math.min(2,p.getInt("style",0)));elapsed=Math.max(0L,p.getLong("elapsed",0L));ticking=false;quality=Math.max(0,Math.min(2,getSharedPreferences("settings",MODE_PRIVATE).getInt("quality",1)));}
  private void saveMatch(){getSharedPreferences("match",MODE_PRIVATE).edit().putString("home",home).putString("away",away).putInt("homeScore",a).putInt("awayScore",b).putInt("style",style).putLong("elapsed",elapsed+(ticking?SystemClock.elapsedRealtime()-startedAt:0L)).apply();}
  private void open(String page){startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://cuervostv.github.io/Cuervos-tv-legal/"+page)));}
  private void say(String s){status.setText("CUERVOS TV  •  "+s);}
@@ -75,15 +77,61 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
  private Spinner choices(String[] items,int selected){Spinner s=new Spinner(this);ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,items);s.setAdapter(adapter);s.setSelection(selected);return s;}
  private String team(String s,String fallback){s=s.trim();if(s.isEmpty())return fallback;return s.substring(0,Math.min(12,s.length())).toUpperCase(Locale.ROOT);}
  private void teamsDialog(){LinearLayout l=dialogBox();EditText h=field(home,"Equipo local"),v=field(away,"Equipo visitante");Spinner theme=choices(new String[]{"Rojo Cuervos","Azul deportivo","Verde cancha"},style);l.addView(h);l.addView(v);l.addView(theme);new AlertDialog.Builder(this).setTitle("Equipos y marcador").setView(l).setNegativeButton("Cancelar",null).setPositiveButton("Guardar",(d,w)->{home=team(h.getText().toString(),"LOCAL");away=team(v.getText().toString(),"VISITA");style=theme.getSelectedItemPosition();refresh();saveMatch();}).show();}
- private void serverDialog(){if(camera.isStreaming()||connecting){say("Detén la transmisión para cambiar calidad");return;}LinearLayout l=dialogBox();EditText e=field(endpoint,"URL RTMPS completa");e.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);Spinner q=choices(new String[]{"480p • 1.2 Mbps","720p • 2.5 Mbps","1080p • 4 Mbps"},quality);l.addView(e);l.addView(q);new AlertDialog.Builder(this).setTitle("Servidor RTMPS autorizado").setMessage("Usa solo un destino autorizado. La dirección no se guarda al cerrar la app.").setView(l).setNegativeButton("Cancelar",null).setPositiveButton("Guardar",(d,w)->{String value=e.getText().toString().trim();Uri u=Uri.parse(value);if(!"rtmps".equalsIgnoreCase(u.getScheme())||u.getHost()==null||u.getUserInfo()!=null){say("Se requiere una URL RTMPS válida");return;}endpoint=value;quality=q.getSelectedItemPosition();say("Servidor configurado");}).show();}
+ private String facebookServer(String raw){
+  try{
+   java.net.URI u=new java.net.URI(raw.trim());
+   String h=u.getHost();
+   if(!"rtmps".equalsIgnoreCase(u.getScheme())||h==null||u.getRawUserInfo()!=null||u.getRawQuery()!=null||u.getRawFragment()!=null)return null;
+   h=h.toLowerCase(Locale.ROOT);
+   if(!h.equals("live-api-s.facebook.com")&&!h.equals("rtmp-api.facebook.com"))return null;
+   if(u.getPort()!=-1&&u.getPort()!=443)return null;
+   if(!"/rtmp".equals(u.getRawPath())&&!"/rtmp/".equals(u.getRawPath()))return null;
+   return "rtmps://"+h+":443/rtmp/";
+  }catch(java.net.URISyntaxException e){return null;}
+ }
+ private void serverDialog(){
+  if(camera.isStreaming()||connecting){say("Detén la transmisión para cambiar calidad");return;}
+  LinearLayout l=dialogBox();
+  EditText server=field(streamServer,"Servidor RTMPS de Facebook");
+  server.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);
+  EditText key=field("",endpoint.isEmpty()?"Clave de transmisión":"Nueva clave (opcional)");
+  key.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+  if(Build.VERSION.SDK_INT>=26){key.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);}
+  Spinner q=choices(new String[]{"480p • 1.2 Mbps","720p • 2.5 Mbps","1080p • 4 Mbps"},quality);
+  l.addView(text("Facebook Live · servidor",14));l.addView(server);l.addView(text("Clave privada de transmisión",14));l.addView(key);l.addView(q);
+  ScrollView scroll=new ScrollView(this);scroll.addView(l);
+  AlertDialog d=new AlertDialog.Builder(this).setTitle("Facebook Live")
+   .setMessage("Usa una cuenta autorizada. La clave permanece solo en memoria; no se guarda ni se muestra de nuevo.")
+   .setView(scroll).setNegativeButton("Cancelar",null)
+   .setNeutralButton("Borrar clave",(dialog,w)->{endpoint="";say("Clave eliminada");})
+   .setPositiveButton("Guardar",null).create();
+  d.setOnShowListener(dialog->{
+   if(d.getWindow()!=null)d.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+   d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+    String host=facebookServer(server.getText().toString());
+    if(host==null){server.setError("Usa una dirección RTMPS válida de Facebook");return;}
+    String secret=key.getText().toString().trim();
+    if(secret.isEmpty()){
+     if(endpoint.isEmpty()||!host.equals(streamServer)){key.setError("Introduce la clave de esta transmisión");return;}
+    }else{
+     if(!secret.matches("[A-Za-z0-9_-]{1,512}")){key.setError("Introduce solo la clave, sin URL ni espacios");return;}
+     endpoint=host+secret;
+    }
+    streamServer=host;quality=q.getSelectedItemPosition();
+    getSharedPreferences("settings",MODE_PRIVATE).edit().putInt("quality",quality).apply();
+    key.setText("");say("Facebook configurado");d.dismiss();
+   });
+  });
+  d.show();
+ }
  private void confirmStart(){if(!permitted()){askPermissions();return;}if(!surface||!camera.isOnPreview()){say("Activa la vista previa primero");return;}if(endpoint.isEmpty()){serverDialog();return;}new AlertDialog.Builder(this).setTitle("Iniciar transmisión").setMessage("Confirma que tienes permiso para grabar y transmitir este evento, y que tu cuenta cumple las reglas de la plataforma. No muestres información privada.").setNegativeButton("Cancelar",null).setPositiveButton("Transmitir",(d,w)->start()).show();}
- private void start(){if(connecting||camera.isStreaming())return;connecting=true;live.setText("Cancelar conexión");try{int[] widths={854,1280,1920},heights={480,720,1080},bits={1200000,2500000,4000000};overlay=null;if(camera.isOnPreview())camera.stopPreview();if(!camera.prepareVideo(widths[quality],heights[quality],30,bits[quality],0)||!camera.prepareAudio()){connecting=false;live.setText("Transmitir");startPreview();say("Calidad no compatible; prueba 480p");return;}camera.startStream(endpoint);attachOverlay();applyMute();say("Conectando…");}catch(Exception e){stop("No se pudo iniciar");startPreview();}}
+ private void start(){if(connecting||camera.isStreaming())return;connecting=true;lastBitrateUpdate=0;live.setText("Cancelar conexión");try{int[] widths={854,1280,1920},heights={480,720,1080},bits={1200000,2500000,4000000};overlay=null;if(camera.isOnPreview())camera.stopPreview();if(!camera.prepareVideo(widths[quality],heights[quality],30,bits[quality],0)||!camera.prepareAudio()){connecting=false;live.setText("Transmitir");startPreview();say("Calidad no compatible; prueba 480p");return;}camera.startStream(endpoint);attachOverlay();applyMute();say("Conectando…");}catch(Exception e){stop("No se pudo iniciar");startPreview();}}
  private void applyMute(){if(camera!=null){if(muted)camera.disableAudio();else camera.enableAudio();}if(mic!=null)mic.setText(muted?"Micrófono OFF":"Micrófono ON");}
  private void stop(String message){if(camera==null||stopping)return;stopping=true;connecting=false;try{if(camera.isStreaming())camera.stopStream();}catch(Exception ignored){}finally{stopping=false;}if(live!=null)live.setText("Transmitir");if(status!=null)say(message);}
  @Override public void onConnectionStarted(String url){runOnUiThread(()->say("Conectando…"));}
- @Override public void onConnectionSuccess(){runOnUiThread(()->{if(camera.isStreaming()){connecting=false;live.setText("Detener");say("EN VIVO • servidor conectado");}});}
+ @Override public void onConnectionSuccess(){runOnUiThread(()->{if(camera.isStreaming()){connecting=false;live.setText("Detener");say("Servidor conectado • verifica la vista en Facebook");}});}
  @Override public void onConnectionFailed(String reason){runOnUiThread(()->{stop("Conexión fallida; revisa servidor y red");if(active&&surface&&!camera.isOnPreview()){startPreview();say("Conexión fallida; revisa servidor y red");}});}
- @Override public void onNewBitrate(long bitrate){}
+ @Override public void onNewBitrate(long bitrate){runOnUiThread(()->{long now=SystemClock.elapsedRealtime();if(active&&!connecting&&camera.isStreaming()&&now-lastBitrateUpdate>=1000){lastBitrateUpdate=now;say(String.format(Locale.US,"Servidor conectado • %.2f Mbps",Math.max(0,bitrate)/1000000.0));}});}
  @Override public void onDisconnect(){runOnUiThread(()->{if(!camera.isStreaming()){connecting=false;live.setText("Transmitir");say("Desconectado");}});}
  @Override public void onAuthError(){runOnUiThread(()->stop("Autorización rechazada"));}
  @Override public void onAuthSuccess(){}
