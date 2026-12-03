@@ -14,13 +14,14 @@ android {
 }
 dependencies { implementation 'com.github.pedroSG94.RootEncoder:library:2.6.7' }
 
+tasks.register('compileBitratePolicyCheck', JavaCompile) {
+    source = files('src/main/java/com/cuervostv/live/BitratePolicy.java', 'src/testSupport/java/com/cuervostv/live/BitratePolicyCheck.java')
+    classpath = files()
+    destinationDirectory.set(layout.buildDirectory.dir('bitrate-policy-check'))
+    options.release.set(17)
+}
 tasks.register('checkBitratePolicy', JavaExec) {
-    dependsOn tasks.register('compileBitratePolicyCheck', JavaCompile) {
-        source = files('src/main/java/com/cuervostv/live/BitratePolicy.java', 'src/testSupport/java/com/cuervostv/live/BitratePolicyCheck.java')
-        classpath = files()
-        destinationDirectory = layout.buildDirectory.dir('bitrate-policy-check')
-        options.release = 17
-    }
+    dependsOn tasks.named('compileBitratePolicyCheck')
     classpath = files(layout.buildDirectory.dir('bitrate-policy-check'))
     mainClass = 'com.cuervostv.live.BitratePolicyCheck'
 }
