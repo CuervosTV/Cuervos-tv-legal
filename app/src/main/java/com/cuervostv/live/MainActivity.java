@@ -43,7 +43,11 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
  private boolean rehearsal=false,welcomeShown=false,quickReplay=true,rehearsalMuted=false,rehearsalClock=false,rehearsalRotation=false;
  private int quickReplaySeconds=10;
  private Button recordButton;
- private final PlanCatalog.Access planAccess=PlanCatalog.Access.beta();
+ private PlanCatalog.Access planAccess=PlanCatalog.Access.beta();
+ private boolean freePlanTest=false;
+ private boolean mandatoryWatermark(){return freePlanTest||freeWatermarkTest;}
+ private void enforcePlanLimits(){if(!freePlanTest)return;style=PlanCatalog.freeDesign(style);quality=PlanCatalog.freeQuality(quality);scoreOutline=false;scoreOpacity=100;goalAnimation=0;rotateAds=false;rotatingCurrent="";}
+ private void selectTestPlan(boolean free){if(busyStudio()||rehearsal)return;freePlanTest=free;planAccess=free?PlanCatalog.Access.free():PlanCatalog.Access.beta();getSharedPreferences("settings",MODE_PRIVATE).edit().putBoolean("freePlanTest070",free).apply();disableInstant();clearGraphics();enforcePlanLimits();refresh();updateQuickReplayButton();say(free?"FREE de prueba activo":"PRO de prueba activo · sin compras");}
  private LinearLayout quickDock,quickScoreBar;
  private Button dockLive,dockClock,dockMic,dockRecord,dockReplay,modeToggle;
  private ScrollView drawerScroll;
@@ -70,7 +74,7 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
  private Bitmap brandBitmap,watermarkBitmap;
  private ImageObjectFilterRender watermarkFilter;
  private boolean freeWatermarkTest=true;
- private boolean watermarkEnabled(){return freeWatermarkTest||watermark;}
+ private boolean watermarkEnabled(){return mandatoryWatermark()||watermark;}
  private boolean watermark=true,scoreOutline=false;
  private int watermarkCorner=1,watermarkOpacity=65,watermarkSize=12,scoreOpacity=100,scoreMargin=1,outlineColor=0;
  private String watermarkText="CUERVOS TV",pendingDocument;
@@ -153,7 +157,7 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
  private void stack(LinearLayout parent,View v){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,dp(2),0,dp(2));parent.addView(v,lp);}
  private LinearLayout row(){LinearLayout r=new LinearLayout(this);r.setOrientation(LinearLayout.HORIZONTAL);r.setGravity(Gravity.CENTER);return r;}
  private void add(LinearLayout r,View v){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.setMargins(dp(2),dp(2),dp(2),dp(2));r.addView(v,lp);}
- @Override public void onCreate(Bundle s){super.onCreate(s);getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);restoreMatch();loadLogos();loadStudio();advancedView=getSharedPreferences("settings",MODE_PRIVATE).getBoolean("advancedView",false);fillPreview=getSharedPreferences("settings",MODE_PRIVATE).getBoolean("fillPreviewSafe053",false);brandBitmap=BitmapFactory.decodeResource(getResources(),R.drawable.cuervos_emblem);watermarkBitmap=transparentEmblem(brandBitmap);freeWatermarkTest=getSharedPreferences("settings",MODE_PRIVATE).getBoolean("freeWatermarkTest",true);fullScreen();
+ @Override public void onCreate(Bundle s){super.onCreate(s);getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);restoreMatch();loadLogos();loadStudio();advancedView=getSharedPreferences("settings",MODE_PRIVATE).getBoolean("advancedView",false);fillPreview=getSharedPreferences("settings",MODE_PRIVATE).getBoolean("fillPreviewSafe053",false);brandBitmap=BitmapFactory.decodeResource(getResources(),R.drawable.cuervos_emblem);watermarkBitmap=transparentEmblem(brandBitmap);freeWatermarkTest=getSharedPreferences("settings",MODE_PRIVATE).getBoolean("freeWatermarkTest",true);freePlanTest=getSharedPreferences("settings",MODE_PRIVATE).getBoolean("freePlanTest070",false);planAccess=freePlanTest?PlanCatalog.Access.free():PlanCatalog.Access.beta();enforcePlanLimits();fullScreen();
  drawerRoot=new DrawerRoot();drawerRoot.setBackgroundColor(0xff0d1118);setContentView(drawerRoot);
  preview=new OpenGlView(this);applyPreviewAspect();preview.setZOrderOnTop(false);preview.setZOrderMediaOverlay(false);drawerRoot.addView(preview,new FrameLayout.LayoutParams(-1,-1));camera=new RtmpCamera2(preview,this);camera.setRecordController(instantRecorder);camera.setFpsListener(fps->{encoderFps=fps;});preview.getHolder().addCallback(this);
  for(java.io.File f:getCacheDir().listFiles()==null?new java.io.File[0]:getCacheDir().listFiles())if(f.getName().startsWith("instant_replay_")&&f.getName().endsWith(".mp4"))f.delete();
@@ -335,7 +339,7 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
  private String time(){int s=seconds();return String.format(Locale.US,"%02d:%02d",s/60,s%60);}
  private void refresh(){score.setText(home+"  "+a+" : "+b+"  "+away);clock.setText(PERIODS[period]+"  ·  "+time());if(periodQuick!=null)periodQuick.setText(PERIODS[period]+" ↔");if(overlay!=null&&!replayActive){updateOverlay();applyWatermarkFilter();}updateDock();}
  private void attachOverlay(){overlay=new ImageObjectFilterRender();updateOverlay();camera.getGlInterface().clearFilters();camera.getGlInterface().addFilter(overlay);watermarkFilter=new ImageObjectFilterRender();watermarkFilter.setImage(watermarkBitmap.copy(Bitmap.Config.ARGB_8888,false));applyWatermarkFilter();camera.getGlInterface().addFilter(watermarkFilter);}
- private void applyWatermarkFilter(){if(watermarkFilter==null)return;float w=freeWatermarkTest?12:watermarkSize;float h=w*16f/9f*watermarkBitmap.getHeight()/watermarkBitmap.getWidth();int corner=freeWatermarkTest?1:watermarkCorner;watermarkFilter.setScale(w,h);watermarkFilter.setPosition(corner%2==0?2:98-w,corner<2?2:98-h);watermarkFilter.setAlpha(watermarkEnabled()?(freeWatermarkTest?.75f:watermarkOpacity/100f):0f);}
+ private void applyWatermarkFilter(){if(watermarkFilter==null)return;float w=mandatoryWatermark()?12:watermarkSize;float h=w*16f/9f*watermarkBitmap.getHeight()/watermarkBitmap.getWidth();int corner=mandatoryWatermark()?1:watermarkCorner;watermarkFilter.setScale(w,h);watermarkFilter.setPosition(corner%2==0?2:98-w,corner<2?2:98-h);watermarkFilter.setAlpha(watermarkEnabled()?(mandatoryWatermark()?.75f:watermarkOpacity/100f):0f);}
  private Bitmap transparentEmblem(Bitmap source){int w=source.getWidth(),h=source.getHeight();float factor=Math.min(1f,512f/Math.max(w,h));Bitmap small=Bitmap.createScaledBitmap(source,Math.max(1,Math.round(w*factor)),Math.max(1,Math.round(h*factor)),true);w=small.getWidth();h=small.getHeight();int[] pixels=new int[w*h],queue=new int[w*h];boolean[] seen=new boolean[w*h];small.getPixels(pixels,0,w,0,0,w,h);int tail=0;for(int i=0;i<pixels.length;i++){if(i<w||i>=w*(h-1)||i%w==0||i%w==w-1){seen[i]=true;queue[tail++]=i;}}for(int front=0;front<tail;front++){int i=queue[front],v=pixels[i];if(Math.max(Color.red(v),Math.max(Color.green(v),Color.blue(v)))>35)continue;pixels[i]=0;int x=i%w;int[] ns={x>0?i-1:-1,x<w-1?i+1:-1,i-w,i+w};for(int n:ns)if(n>=0&&n<pixels.length&&!seen[n]){seen[n]=true;queue[tail++]=n;}}int l=w,t=h,r=-1,b=-1;for(int i=0;i<pixels.length;i++)if(Color.alpha(pixels[i])>0){l=Math.min(l,i%w);r=Math.max(r,i%w);t=Math.min(t,i/w);b=Math.max(b,i/w);}Bitmap out=Bitmap.createBitmap(pixels,w,h,Bitmap.Config.ARGB_8888);if(r>=l&&b>=t)return Bitmap.createBitmap(out,l,t,r-l+1,b-t+1);return out;}
  private void updateOverlay(){
   long now=SystemClock.elapsedRealtime();
@@ -548,7 +552,7 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
   l.addView(button("Quitar gráfico de inmediato",()->{clearGraphics();refresh();d.dismiss();}));d.show();
  }
  private void resetMatchStats(){for(int t=0;t<2;t++){java.util.Arrays.fill(stats[t],0);penalties[t]="";}}
- private void showMatchGraphic(int type){if(replayActive){say("Termina la repetición primero");return;}clearGraphics();matchGraphic=type;plateStarted=SystemClock.elapsedRealtime();matchGraphicUntil=plateStarted+(type==6?3000:type>=3?plateSeconds*1000L:10000);refresh();}
+ private void showMatchGraphic(int type){if(!requirePlan(PlanCatalog.Feature.PREMIUM_GRAPHICS))return;if(replayActive){say("Termina la repetición primero");return;}clearGraphics();matchGraphic=type;plateStarted=SystemClock.elapsedRealtime();matchGraphicUntil=plateStarted+(type==6?3000:type>=3?plateSeconds*1000L:10000);refresh();}
  private int penaltyGoals(int t){int n=0;for(int i=0;i<penalties[t].length();i++)if(penalties[t].charAt(i)=='G')n++;return n;}
  private Bitmap renderPenalties(){
   Bitmap bm=Bitmap.createBitmap(960,250,Bitmap.Config.ARGB_8888);Canvas c=new Canvas(bm);Paint p=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
@@ -615,6 +619,7 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
   new AlertDialog.Builder(this).setTitle("Grabación local").setMessage("Guarda el vídeo y los gráficos en MP4 dentro de la aplicación. Graba únicamente eventos autorizados. El micrófono mantiene su estado. Puedes exportar o borrar las grabaciones después.").setNegativeButton("Cancelar",null).setNeutralButton("Biblioteca",(d,w)->recordingsDialog(false)).setPositiveButton("Grabar",(d,w)->beginRecording()).show();
  }
  private void beginRecording(){
+  enforcePlanLimits();
   if(rehearsal||!active||!surface||!permitted()||camera==null||camera.isRecording()||replayActive||connecting||instantBusy)return;
   checkDevice();if(thermalStatus>=4){say("Temperatura elevada; deja enfriar el dispositivo");return;}
   if(recordingDir().getUsableSpace()<RECORD_MIN_BYTES){say("Espacio insuficiente para grabar");return;}
@@ -636,6 +641,7 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
  private java.io.File[] clips(){java.io.File[] f=recordingDir().listFiles(x->x.isFile()&&x.getName().endsWith(".mp4")&&x.length()>0&&(recordingFile==null||!x.equals(recordingFile)));if(f==null)return new java.io.File[0];java.util.Arrays.sort(f,(a,b)->Long.compare(b.lastModified(),a.lastModified()));return f;}
  private void recordingsDialog(boolean replay){libraryPage(replay,0);}
  private void highlightsDialog(){
+  if(!requirePlan(PlanCatalog.Feature.HIGHLIGHT_SUMMARY))return;
   if(replayActive||instantBusy){say("Finaliza la repetición actual");return;}
   java.io.File[] all=clips();java.util.ArrayList<java.io.File> list=new java.util.ArrayList<>();for(java.io.File f:all)if(f.getName().startsWith("jugada_"))list.add(f);
   java.util.Collections.reverse(list);if(list.isEmpty()){new AlertDialog.Builder(this).setTitle("Jugadas destacadas").setMessage("Activa la memoria de jugadas y el guardado durante un directo autorizado. Las repeticiones guardadas aparecen aquí y en la biblioteca MP4.").setPositiveButton("Cerrar",null).show();return;}
@@ -701,6 +707,7 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
   },"CuervosReplayMuxer").start();
  }
  private void replayDialog(){
+  if(!replayActive&&!requirePlan(PlanCatalog.Feature.SAVED_REPLAY))return;
   if(replayActive){finishReplay("De vuelta a la cámara");return;}if(instantBusy){say("Preparando repetición");return;}
   LinearLayout l=dialogBox();EditText title=field(replayTitle,"Rótulo de repetición");title.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(24)});
   Spinner design=choices(new String[]{"Cuervos Red","Gold TV","Arena Blue"},replayDesign);Spinner speed=choices(new String[]{"0.5× · lenta","1× · normal","1.5× · rápida"},replaySpeed);
@@ -709,6 +716,7 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
   ScrollView sc=new ScrollView(this);sc.addView(l);AlertDialog d=new AlertDialog.Builder(this).setTitle("Estudio de repeticiones").setView(sc).setNegativeButton("Cerrar",null).setPositiveButton("Elegir clip",null).create();d.setOnShowListener(x->d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{try{int n=Integer.parseInt(start.getText().toString().trim());if(n<0||n>36000)throw new NumberFormatException();replayStart=n;}catch(NumberFormatException e){start.setError("Introduce un segundo entre 0 y 36000");return;}String t=title.getText().toString().trim();replayTitle=t.isEmpty()?"REPETICIÓN":t;replayDesign=design.getSelectedItemPosition();replaySpeed=speed.getSelectedItemPosition();replayLength=new int[]{5,10,15,30}[duration.getSelectedItemPosition()];replayTransition=transition.getSelectedItemPosition();replaySponsor=sponsorBox.isChecked();saveStudio();d.dismiss();recordingsDialog(true);}));d.show();
  }
  private void confirmReplay(java.io.File file){
+  if(!requirePlan(PlanCatalog.Feature.SAVED_REPLAY))return;
   if(replayActive||instantBusy||connecting||camera.isRecording()||!active||!surface||!camera.isOnPreview()||thermalStatus>=3){say("Finaliza la grabación o conexión antes de repetir");return;}
   new AlertDialog.Builder(this).setTitle(camera.isStreaming()?"Enviar repetición al directo":"Ver repetición en vista previa").setMessage("Confirma que el clip está autorizado. La imagen de cámara se sustituirá temporalmente por el vídeo rotulado. Audio del clip desactivado; el micrófono conserva su estado.").setNegativeButton("Cancelar",null).setPositiveButton("Reproducir",(d,w)->beginReplay(file)).show();
  }
@@ -719,7 +727,7 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
  }
  private void beginReplay(java.io.File file){beginReplay(file,replayStart,replayLength);}
  private void beginReplay(java.io.File file,int from,int length){
-  if(file==null)return;
+  if(file==null||!requirePlan(PlanCatalog.Feature.SAVED_REPLAY))return;
   checkDevice();if(!file.isFile()||file.length()==0||replayActive||instantBusy||!active||!surface||!permitted()||camera==null||(!camera.isOnPreview()&&!camera.isStreaming())||camera.isRecording()||connecting||thermalStatus>=3){if(file.equals(instantFile)){file.delete();instantFile=null;}return;}
   activeReplayStart=from;activeReplayLength=length;instantRecorder.setCapture(false);clearGraphics();replayActive=true;replayReady=false;replayEnding=false;final int gen=++replayGeneration;
   try{
@@ -784,6 +792,7 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
   if(amount<=0f)return;float cover=1280f*Math.max(0,Math.min(1,amount));c.save();c.clipRect(0,0,cover,720);drawBrandPlate(c,p,"CUERVOS TV");c.restore();
  }
  private void presentationDialog(){
+  if(!requirePlan(PlanCatalog.Feature.PREMIUM_GRAPHICS))return;
   LinearLayout l=dialogBox();EditText name=field(matchTitle,"Nombre del evento");name.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(60)});l.addView(name);
   AlertDialog d=new AlertDialog.Builder(this).setTitle("Placas del partido").setView(l).setNegativeButton("Cerrar",null).create();String[] labels={"Presentación","Medio tiempo","Final del partido","Cortinilla CUERVOS TV"};
   for(int i=0;i<labels.length;i++){final int n=i;l.addView(button(labels[i],()->{matchTitle=name.getText().toString().trim();saveStudio();showMatchGraphic(3+n);setDrawerOpen(false);d.dismiss();}));}
@@ -855,8 +864,8 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
  }
  private void watermarkDialog(){
   if(busyStudio()){say("Configura la marca antes de iniciar una sesión");return;}
-  if(freeWatermarkTest){new AlertDialog.Builder(this).setTitle("Marca oficial · FREE (prueba)").setMessage("El emblema permanece visible en cámara, publicidad, cortinillas y repeticiones. Para probar la personalización PRO, selecciona el modo de marca PRO en Planes. No hay cobros.").setPositiveButton("Cerrar",null).show();return;}
-  LinearLayout l=dialogBox();CheckBox enable=new CheckBox(this);enable.setText("Mostrar emblema oficial");enable.setChecked(watermark);l.addView(enable);Spinner corner=choices(new String[]{"Arriba izquierda","Arriba derecha","Abajo izquierda","Abajo derecha"},watermarkCorner);l.addView(corner);SeekBar alpha=slider(l,"Opacidad %",20,100,watermarkOpacity),size=slider(l,"Ancho %",8,20,watermarkSize);l.addView(text("Modo PRO de prueba. El emblema se integra al vídeo en una capa independiente.",13));ScrollView sc=new ScrollView(this);sc.addView(l);new AlertDialog.Builder(this).setTitle("Marca de agua · PRO (prueba)").setView(sc).setNegativeButton("Cancelar",null).setPositiveButton("Guardar",(d,w)->{if(busyStudio()||freeWatermarkTest)return;watermark=enable.isChecked();watermarkCorner=corner.getSelectedItemPosition();watermarkOpacity=20+alpha.getProgress();watermarkSize=8+size.getProgress();saveStudio();applyWatermarkFilter();refresh();}).show();
+  if(mandatoryWatermark()){new AlertDialog.Builder(this).setTitle("Marca oficial · FREE (prueba)").setMessage("El emblema permanece visible en cámara, publicidad, cortinillas y repeticiones. Para probar la personalización PRO, selecciona el modo de marca PRO en Planes. No hay cobros.").setPositiveButton("Cerrar",null).show();return;}
+  LinearLayout l=dialogBox();CheckBox enable=new CheckBox(this);enable.setText("Mostrar emblema oficial");enable.setChecked(watermark);l.addView(enable);Spinner corner=choices(new String[]{"Arriba izquierda","Arriba derecha","Abajo izquierda","Abajo derecha"},watermarkCorner);l.addView(corner);SeekBar alpha=slider(l,"Opacidad %",20,100,watermarkOpacity),size=slider(l,"Ancho %",8,20,watermarkSize);l.addView(text("Modo PRO de prueba. El emblema se integra al vídeo en una capa independiente.",13));ScrollView sc=new ScrollView(this);sc.addView(l);new AlertDialog.Builder(this).setTitle("Marca de agua · PRO (prueba)").setView(sc).setNegativeButton("Cancelar",null).setPositiveButton("Guardar",(d,w)->{if(busyStudio()||mandatoryWatermark())return;watermark=enable.isChecked();watermarkCorner=corner.getSelectedItemPosition();watermarkOpacity=20+alpha.getProgress();watermarkSize=8+size.getProgress();saveStudio();applyWatermarkFilter();refresh();}).show();
  }
  private void sponsorsCenter(){
   String[] options={"Franja y placa principal","Rotación de tres patrocinadores","Importar logo principal","Ocultar publicidad","Mostrar patrocinador activo"};new AlertDialog.Builder(this).setTitle("Centro de patrocinadores").setItems(options,(d,n)->{if(n==0)sponsorDialog();else if(n==1)rotationDialog();else if(n==2)logosDialog();else if(n==3){showSponsor=false;rotateAds=false;rotatingCurrent="";advertUntil=0;saveMatch();refresh();}else{if(sponsor.isEmpty()&&logos[3]==null){say("Configura un patrocinador principal");return;}showSponsor=true;rotateAds=false;saveMatch();refresh();say("Franja del patrocinador principal activa");}}).setNegativeButton("Cerrar",null).show();
@@ -969,7 +978,7 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
  }
  private boolean busyStudio(){return connecting||sessionRequested||replayActive||instantBusy||camera!=null&&(camera.isStreaming()||camera.isRecording());}
  private boolean requirePlan(PlanCatalog.Feature feature){return requirePlan(feature.tier);}
- private boolean requirePlan(PlanCatalog.Tier tier){if(planAccess.allows(tier))return true;plansDialog();return false;}
+ private boolean requirePlan(PlanCatalog.Tier tier){if(planAccess.allows(tier))return true;if(busyStudio()||rehearsal)say("Función PRO · no se cambia de plan durante una sesión");else plansDialog();return false;}
  private void validationDialog(){
   if(rehearsal||busyStudio()){say("Realiza la revisión fuera de una sesión");return;}
   LinearLayout l=dialogBox();TextView count=text("",18);l.addView(count);l.addView(text("Marca únicamente pruebas que hayas realizado correctamente en este teléfono. No son comprobaciones automáticas ni certifican la publicación.",13));
@@ -981,7 +990,7 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
  private void plansDialog(){
   if(busyStudio()){say("Consulta los planes fuera de una sesión");return;}
   LinearLayout l=dialogBox();TextView heading=text("CUERVOS TV · FREE & PRO",20);l.addView(heading);
-  l.addView(text("BETA DE VALIDACIÓN · Todas las herramientas están habilitadas para pruebas. No hay compras ni renovaciones.",13));l.addView(text("Modo de marca: "+(freeWatermarkTest?"FREE · obligatoria":"PRO · configurable"),14));l.addView(button("Cambiar modo de marca FREE / PRO (prueba)",()->{if(busyStudio()||rehearsal)return;freeWatermarkTest=!freeWatermarkTest;getSharedPreferences("settings",MODE_PRIVATE).edit().putBoolean("freeWatermarkTest",freeWatermarkTest).apply();applyWatermarkFilter();say(freeWatermarkTest?"Marca FREE obligatoria":"Marca PRO configurable");}));
+  l.addView(text("BETA · Sin compras, cobros ni renovaciones. Selecciona un modo de prueba; no equivale a una suscripción.",13));TextView mode=text(freePlanTest?"Modo activo: FREE de prueba":"Modo activo: PRO de prueba",16);l.addView(mode);l.addView(button("Probar FREE",()->{selectTestPlan(true);mode.setText(freePlanTest?"Modo activo: FREE de prueba":"Modo activo: PRO de prueba");}));l.addView(button("Probar PRO",()->{selectTestPlan(false);mode.setText(freePlanTest?"Modo activo: FREE de prueba":"Modo activo: PRO de prueba");}));l.addView(button("Marca obligatoria / configurable (solo PRO beta)",()->{if(busyStudio()||rehearsal||freePlanTest)return;freeWatermarkTest=!freeWatermarkTest;getSharedPreferences("settings",MODE_PRIVATE).edit().putBoolean("freeWatermarkTest",freeWatermarkTest).apply();applyWatermarkFilter();say(freeWatermarkTest?"Marca obligatoria de prueba":"Marca configurable de prueba");}));l.addView(button("Restaurar compras · no disponible en beta",()->say("No hay compras reales que restaurar")));
   LinearLayout free=new LinearLayout(this);free.setOrientation(1);free.setPadding(dp(12),dp(12),dp(12),dp(12));free.setBackgroundColor(0xff263142);free.addView(text("FREE · $0 MXN",19));free.addView(text("Transmisión 480p / 720p\n3 diseños de marcador\nReloj, goles y escudos\nGrabación MP4 y biblioteca\nSeguridad, diagnóstico y reconexión",14));stack(l,free);
   LinearLayout pro=new LinearLayout(this);pro.setOrientation(1);pro.setPadding(dp(12),dp(12),dp(12),dp(12));pro.setBackgroundColor(0xff472333);TextView price=text("PRO · $"+PlanCatalog.MONTHLY_MXN+" MXN / mes",20);price.setTextColor(0xffffcf80);pro.addView(price);pro.addView(text("Precio previsto, no disponible para contratación",13));pro.addView(text("Incluye FREE, más 1080p, los 12 marcadores, repetición instantánea, gráficos premium, personalización, estadísticas, patrocinadores rotativos, favoritos adicionales y CSV.",14));stack(l,pro);
   l.addView(text("La suscripción comercial requerirá validación de compras del servidor. La beta no contiene facturación ni guarda datos de pago. No se bloqueará una sesión en curso.",12));
@@ -1007,14 +1016,15 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
   saveMatch();saveStudio();rehearsalMuted=muted;rehearsalClock=ticking;rehearsalRotation=rotateAds;rehearsal=true;disableInstant();clearGraphics();a=b=0;elapsed=0;ticking=false;period=0;resetMatchStats();home="LOCAL";away="VISITA";live.setText("Ensayo · sin emisión");rehearsalButton.setText("Finalizar ensayo");setDrawerOpen(false);refresh();say("ENSAYO · Sin emisión ni grabación");
  }
  private void endRehearsal(){
-  if(!rehearsal)return;finishReplay("");rehearsal=false;clearGraphics();restoreMatch();loadStudio();muted=rehearsalMuted;applyMute();if(rehearsalClock){startedAt=SystemClock.elapsedRealtime();ticking=true;}rotateAds=rehearsalRotation;rotatingCurrent="";nextSponsor=0;live.setText("Transmitir");rehearsalButton.setText("Modo de ensayo");refresh();say("Ensayo finalizado · partido restaurado");
+  if(!rehearsal)return;finishReplay("");rehearsal=false;clearGraphics();restoreMatch();loadStudio();muted=rehearsalMuted;applyMute();if(rehearsalClock){startedAt=SystemClock.elapsedRealtime();ticking=true;}rotateAds=rehearsalRotation;enforcePlanLimits();rotatingCurrent="";nextSponsor=0;live.setText("Transmitir");rehearsalButton.setText("Modo de ensayo");refresh();say("Ensayo finalizado · partido restaurado");
  }
  private void updateQuickReplayButton(){
-  if(quickReplayButton==null)return;boolean show=!drawerOpen&&active&&cleanView&&(replayActive||quickReplay);
+  if(quickReplayButton==null)return;boolean show=!drawerOpen&&active&&cleanView&&(replayActive||quickReplay&&!freePlanTest);
   quickReplayButton.setVisibility(show?View.VISIBLE:View.GONE);String label=replayActive?"■":"↺ "+quickReplaySeconds;if(!label.contentEquals(quickReplayButton.getText()))quickReplayButton.setText(label);
  }
  private void quickReplayAction(){
   if(replayActive){finishReplay(rehearsal?"De vuelta al ensayo":"De vuelta a la cámara");return;}
+  if(!requirePlan(PlanCatalog.Feature.INSTANT_REPLAY))return;
   if(rehearsal||!sessionRequested){highlightsDialog();return;}
   if(!instantEnabled){instantDialog();return;}
   if(!instantCanCapture()){say("Memoria de jugadas no disponible");return;}
@@ -1033,7 +1043,7 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
  }
  private void applyFavorite(org.json.JSONObject o){
   style=clamp(o.optInt("style",0),0,DESIGNS.length-1);position=clamp(o.optInt("position",0),0,5);scalePercent=clamp(o.optInt("scale",100),50,150);homeColor=clamp(o.optInt("homeColor",0),0,COLORS.length-1);awayColor=clamp(o.optInt("awayColor",4),0,COLORS.length-1);visibleScore=o.optBoolean("score",true);showPeriod=o.optBoolean("period",true);showSponsor=o.optBoolean("sponsor",false);autoGoal=o.optBoolean("goal",true);quality=clamp(o.optInt("quality",1),0,2);replayDesign=clamp(o.optInt("replayDesign",0),0,2);replaySpeed=clamp(o.optInt("speed",1),0,2);replayTransition=clamp(o.optInt("transition",1),0,2);replayLength=clamp(o.optInt("length",15),5,30);replayTitle=o.optString("replayTitle","REPETICIÓN");if(replayTitle.length()>24)replayTitle=replayTitle.substring(0,24);replaySponsor=o.optBoolean("replaySponsor",false);goalAnimation=clamp(o.optInt("goalAnimation",2),0,2);studioAccent=clamp(o.optInt("accent",0),0,2);plateSeconds=clamp(o.optInt("plateSeconds",10),5,15);animatePlates=o.optBoolean("animatePlates",true);ecoMode=o.optBoolean("eco",false);adaptiveRate=o.optBoolean("adaptive",true);watermark=o.optBoolean("watermark",true);watermarkCorner=clamp(o.optInt("watermarkCorner",1),0,3);watermarkOpacity=clamp(o.optInt("watermarkOpacity",65),20,100);watermarkSize=clamp(o.optInt("watermarkSize",12),8,20);watermarkText=o.optString("watermarkText","CUERVOS TV");if(watermarkText.length()>24)watermarkText=watermarkText.substring(0,24);scoreOutline=o.optBoolean("scoreOutline",false);scoreOpacity=clamp(o.optInt("scoreOpacity",100),40,100);scoreMargin=clamp(o.optInt("scoreMargin",1),1,8);outlineColor=clamp(o.optInt("outlineColor",0),0,3);quickReplay=o.optBoolean("quickReplay",true);quickReplaySeconds=clamp(o.optInt("quickSeconds",10),5,30);
-  getSharedPreferences("settings",MODE_PRIVATE).edit().putInt("quality",quality).apply();saveMatch();saveStudio();refresh();updateLiveBadge();
+  enforcePlanLimits();getSharedPreferences("settings",MODE_PRIVATE).edit().putInt("quality",quality).apply();saveMatch();saveStudio();refresh();updateLiveBadge();
  }
  private void favoritesDialog(){
   if(!requirePlan(PlanCatalog.Feature.EXTRA_PRESETS))return;
@@ -1060,6 +1070,7 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
  private void armConnectionWatch(long delay){handler.removeCallbacks(connectionWatch);handler.postDelayed(connectionWatch,delay);}
  private void confirmStart(){if(rehearsal){say("Finaliza el modo de ensayo antes de transmitir");return;}if(!permitted()){askPermissions();return;}if(!surface||!camera.isOnPreview()){say("Activa la vista previa primero");return;}if(endpoint.isEmpty()){serverDialog();return;}preflight(true);}
  private void start(){
+  enforcePlanLimits();
   if(rehearsal){say("Finaliza el modo de ensayo antes de transmitir");return;}
   if(!active||!surface||!permitted()||endpoint.isEmpty()||camera==null||!camera.isOnPreview()||connecting||camera.isStreaming()||sessionRequested){say("Cámara o sesión no disponible; revisa la lista previa");return;}
   checkDevice();
