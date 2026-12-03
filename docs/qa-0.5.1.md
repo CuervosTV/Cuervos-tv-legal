@@ -1,0 +1,3 @@
+# 0.5.1 — Encuadre
+
+Vista predeterminada Fill de RootEncoder 2.6.7: conserva proporciones y llena el visor mediante recorte centrado. En pantallas más anchas que 16:9 puede ocultar extremos verticales del marcador en la vista previa. Directo y cámara > Encuadre de pantalla permite volver a Adjust (imagen completa, posibles franjas). El ajuste de RootEncoder se aplica a sus salidas; comprobar que la resolución 16:9 mantiene el encuadre esperado. Los controles Android y PopupWindow no forman parte de los filtros GL; comprobar en un receptor autorizado que al abrir el menú no aparece en el vídeo. No se ha realizado prueba física.
