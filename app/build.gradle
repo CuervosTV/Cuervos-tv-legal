@@ -2,7 +2,7 @@ plugins { id 'com.android.application' }
 android {
  namespace 'com.cuervostv.live'
  compileSdk 36
- defaultConfig { applicationId 'com.cuervostv.live'; minSdk 23; targetSdk 35; versionCode 21; versionName '0.5.2'; manifestPlaceholders = [appLabel: 'CUERVOS TV'] }
+ defaultConfig { applicationId 'com.cuervostv.live'; minSdk 23; targetSdk 35; versionCode 22; versionName '0.5.3'; manifestPlaceholders = [appLabel: 'CUERVOS TV'] }
  buildTypes {
   debug {
    applicationIdSuffix '.test'
