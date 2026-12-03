@@ -51,16 +51,17 @@ public final class InstantReplayRecorder extends AndroidMuxerRecordController {
     synchronized(lock){if(this.enabled==enabled)return false;this.enabled=enabled;clearLocked();return true;}
   }
   private void clearLocked(){frames.clear();bytes=0;}
-  @Override public void setVideoFormat(MediaFormat f){super.setVideoFormat(f);synchronized(lock){format=f;clearLocked();}}
-  @Override public void resetFormats(){super.resetFormats();synchronized(lock){format=null;clearLocked();}}
-  @Override public void recordVideo(ByteBuffer buffer,MediaCodec.BufferInfo info){
+  @Override public synchronized void setVideoFormat(MediaFormat f){super.setVideoFormat(f);synchronized(lock){format=f;clearLocked();}}
+  @Override public synchronized void resetFormats(){super.resetFormats();synchronized(lock){format=null;clearLocked();}}
+  @Override public synchronized void recordVideo(ByteBuffer buffer,MediaCodec.BufferInfo info){
     // Copy the encoder output before the codec releases it; never modify its buffer or BufferInfo.
     synchronized(lock){
       if(enabled&&format!=null&&info.size>0&&(info.flags&(MediaCodec.BUFFER_FLAG_CODEC_CONFIG|MediaCodec.BUFFER_FLAG_END_OF_STREAM))==0){
         try{
           boolean key=(info.flags&MediaCodec.BUFFER_FLAG_KEY_FRAME)!=0;
           if(!frames.isEmpty()&&info.presentationTimeUs<frames.peekLast().pts)clearLocked();
-          if((!frames.isEmpty()||key)&&info.size<=MAX_BYTES){
+          if(info.size>MAX_BYTES){clearLocked();}
+          else if(!frames.isEmpty()||key){
             ByteBuffer view=buffer.duplicate();view.position(info.offset);view.limit(info.offset+info.size);
             byte[] data=new byte[info.size];view.get(data);
             frames.addLast(new Frame(data,info.presentationTimeUs,info.flags));bytes+=data.length;
@@ -74,10 +75,15 @@ public final class InstantReplayRecorder extends AndroidMuxerRecordController {
     }
     super.recordVideo(buffer,info);
   }
+  @Override public synchronized void recordAudio(ByteBuffer buffer,MediaCodec.BufferInfo info){super.recordAudio(buffer,info);}
+  @Override public synchronized void setAudioFormat(MediaFormat format){super.setAudioFormat(format);}
+  @Override public synchronized void startRecord(String path,Listener listener,RecordTracks tracks) throws IOException {setCapture(false);super.startRecord(path,listener,tracks);}
+  @Override public synchronized void startRecord(java.io.FileDescriptor fd,Listener listener,RecordTracks tracks) throws IOException {setCapture(false);super.startRecord(fd,listener,tracks);}
+  @Override public synchronized void stopRecord(){super.stopRecord();}
   public int availableSeconds(){synchronized(lock){return frames.size()<2?0:(int)((frames.peekLast().pts-frames.peekFirst().pts)/1_000_000L);}}
   public Clip take(int seconds){
     synchronized(lock){
-      if(!enabled||format==null||frames.size()<2||availableSeconds()<seconds-1)return null;
+      if(seconds<1||seconds>30||!enabled||format==null||frames.size()<2||availableSeconds()<seconds-1)return null;
       long target=frames.peekLast().pts-seconds*1_000_000L;
       List<Frame> all=new ArrayList<>(frames);int start=0;
       for(int i=0;i<all.size();i++){Frame f=all.get(i);if(f.pts>target)break;if(f.key())start=i;}

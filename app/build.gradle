@@ -2,7 +2,7 @@ plugins { id 'com.android.application' }
 android {
  namespace 'com.cuervostv.live'
  compileSdk 36
- defaultConfig { applicationId 'com.cuervostv.live'; minSdk 23; targetSdk 35; versionCode 13; versionName '0.2.2'; manifestPlaceholders = [appLabel: 'CUERVOS TV'] }
+ defaultConfig { applicationId 'com.cuervostv.live'; minSdk 23; targetSdk 35; versionCode 14; versionName '0.2.3'; manifestPlaceholders = [appLabel: 'CUERVOS TV'] }
  buildTypes {
   debug {
    applicationIdSuffix '.test'
@@ -13,3 +13,15 @@ android {
  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
 dependencies { implementation 'com.github.pedroSG94.RootEncoder:library:2.6.7' }
+
+tasks.register('checkBitratePolicy', JavaExec) {
+    dependsOn tasks.register('compileBitratePolicyCheck', JavaCompile) {
+        source = files('src/main/java/com/cuervostv/live/BitratePolicy.java', 'src/testSupport/java/com/cuervostv/live/BitratePolicyCheck.java')
+        classpath = files()
+        destinationDirectory = layout.buildDirectory.dir('bitrate-policy-check')
+        options.release = 17
+    }
+    classpath = files(layout.buildDirectory.dir('bitrate-policy-check'))
+    mainClass = 'com.cuervostv.live.BitratePolicyCheck'
+}
+tasks.matching { it.name == 'assembleDebug' }.configureEach { dependsOn tasks.named('checkBitratePolicy') }
