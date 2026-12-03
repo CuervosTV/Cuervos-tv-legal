@@ -326,7 +326,7 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
  @Override public void surfaceCreated(SurfaceHolder h){surface=true;startPreview();}
  @Override public void surfaceChanged(SurfaceHolder h,int f,int w,int z){startPreview();}
  @Override public void surfaceDestroyed(SurfaceHolder h){surface=false;finishReplay("");finishRecording(false);if(rehearsal)endRehearsal();stop("Vista cerrada");if(camera!=null&&camera.isOnPreview())camera.stopPreview();overlay=null;}
- private void startPreview(){if(camera==null||!surface||!active||!permitted()||camera.isOnPreview()||camera.isStreaming())return;try{camera.startPreview();attachOverlay();updateZoomLabel();say("Vista previa");}catch(Exception e){noteDiagnostic("PREVIEW_FAILED");say("Cámara no disponible");}}
+ private void startPreview(){if(camera==null||!surface||!active||!permitted()||camera.isOnPreview()||camera.isStreaming())return;try{camera.startPreview(camera.getCameraFacing(),1280,720,30,0);attachOverlay();updateZoomLabel();say("Vista previa");}catch(Exception e){noteDiagnostic("PREVIEW_FAILED");say("Cámara no disponible");}}
  private int seconds(){return (int)((elapsed+(ticking?SystemClock.elapsedRealtime()-startedAt:0))/1000);}
  private String time(){int s=seconds();return String.format(Locale.US,"%02d:%02d",s/60,s%60);}
  private void refresh(){score.setText(home+"  "+a+" : "+b+"  "+away);clock.setText(PERIODS[period]+"  ·  "+time());if(periodQuick!=null)periodQuick.setText(PERIODS[period]+" ↔");if(overlay!=null&&!replayActive){updateOverlay();applyWatermarkFilter();}updateDock();}
