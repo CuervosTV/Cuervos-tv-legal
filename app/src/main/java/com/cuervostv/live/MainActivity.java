@@ -38,6 +38,7 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
  private boolean rehearsal=false,welcomeShown=false,quickReplay=true,rehearsalMuted=false,rehearsalClock=false,rehearsalRotation=false;
  private int quickReplaySeconds=10;
  private Button recordButton;
+ private final PlanCatalog.Access planAccess=PlanCatalog.Access.beta();
  private LinearLayout quickDock,quickScoreBar;
  private Button dockLive,dockClock,dockMic,dockRecord,dockReplay,modeToggle;
  private ScrollView drawerScroll;
@@ -164,7 +165,7 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
  controlDrawer=new DrawerPanel();controlDrawer.setOrientation(1);controlDrawer.setBackgroundColor(0xff0d1118);controlDrawer.setPadding(dp(8),dp(5),dp(8),dp(5));controlDrawer.setClickable(true);
  drawerPopup=new PopupWindow(controlDrawer,dp(300),-1,true);drawerPopup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0xff0d1118));drawerPopup.setTouchable(true);drawerPopup.setOutsideTouchable(true);drawerPopup.setAnimationStyle(0);drawerPopup.setElevation(dp(12));drawerPopup.setInputMethodMode(PopupWindow.INPUT_METHOD_NOT_NEEDED);
  drawerPopup.setOnDismissListener(()->{drawerOpen=false;drawerHandle.setVisibility(View.VISIBLE);updateLiveBadge();});
- LinearLayout header=row();controlDrawer.addView(header);TextView title=text("CUERVOS TV · CONTROLES",12);title.setTextColor(0xff9caec6);header.addView(title,new LinearLayout.LayoutParams(0,-2,1));Button close=button("›",()->setDrawerOpen(false));close.setTextSize(20);close.setContentDescription("Ocultar controles");header.addView(close,new LinearLayout.LayoutParams(dp(44),dp(38)));
+ LinearLayout header=row();controlDrawer.addView(header);TextView title=text("CUERVOS TV · BETA PRO",12);title.setTextColor(0xff9caec6);header.addView(title,new LinearLayout.LayoutParams(0,-2,1));Button close=button("›",()->setDrawerOpen(false));close.setTextSize(20);close.setContentDescription("Ocultar controles");header.addView(close,new LinearLayout.LayoutParams(dp(44),dp(38)));
  LinearLayout modes=row();controlDrawer.addView(modes);modeToggle=button(advancedView?"Modo avanzado":"Modo simple",()->{advancedView=!advancedView;getSharedPreferences("settings",MODE_PRIVATE).edit().putBoolean("advancedView",advancedView).apply();modeToggle.setText(advancedView?"Modo avanzado":"Modo simple");applyMenuMode();});add(modes,modeToggle);add(modes,button("Vista limpia",()->{setDrawerOpen(false);setCleanView(true);}));
  status=text("CUERVOS TV  •  Cámara pendiente",12);controlDrawer.addView(status);networkInfo=text("",11);networkInfo.setTextColor(0xffb7c8da);controlDrawer.addView(networkInfo);
  ScrollView scroll=new ScrollView(this);drawerScroll=scroll;scroll.setFillViewport(false);controlDrawer.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));LinearLayout panel=new LinearLayout(this);panel.setOrientation(1);scroll.addView(panel);
@@ -180,7 +181,7 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
  LinearLayout media=menuSection(panel,"GRABACIONES Y REPETICIONES");recordButton=actionButton("Grabar MP4",this::recordDialog,0xff7c2638);stack(media,recordButton);stack(media,button("Biblioteca de grabaciones",()->recordingsDialog(false)));stack(media,button("Repeticiones · estudio",this::replayDialog));instantButton=actionButton("Repetición instantánea",this::instantDialog,0xffa51d32);stack(media,instantButton);
  LinearLayout graphics=menuSection(panel,"IDENTIDAD Y PATROCINIOS");stack(graphics,button("Centro de patrocinadores",this::sponsorsCenter));stack(graphics,button("Marca de agua",this::watermarkDialog));stack(graphics,button("Escudos y logotipo",this::logosDialog));stack(graphics,button("Presentación del partido",this::presentationDialog));stack(graphics,button("Animaciones TV",this::animationDialog));stack(graphics,button("Quitar gráfico / publicidad",()->{finishReplay("");clearGraphics();refresh();}));
  LinearLayout history=menuSection(panel,"HISTORIAL Y EXPORTACIÓN");stack(history,button("Historial de partidos",this::historyDialog));stack(history,button("Guardar resultado actual",this::archiveResult));stack(history,button("Exportar resultados CSV",this::exportResults));
- LinearLayout settings=menuSection(panel,"AJUSTES Y SOPORTE");stack(settings,button("Rendimiento y diagnóstico",this::performanceDialog));stack(settings,button("Reporte técnico local",this::diagnosticsDialog));stack(settings,button("Configuraciones favoritas",this::favoritesDialog));stack(settings,button("Bienvenida y tutorial",this::welcomeDialog));stack(settings,button("Restablecer ajustes",this::resetSettingsDialog));stack(settings,button("Privacidad",()->open("privacidad.html")));stack(settings,button("Eliminación de datos",()->open("eliminacion.html")));
+ LinearLayout settings=menuSection(panel,"AJUSTES Y SOPORTE");stack(settings,actionButton("Planes FREE y PRO · beta",this::plansDialog,0xff855b21));stack(settings,button("Rendimiento y diagnóstico",this::performanceDialog));stack(settings,button("Reporte técnico local",this::diagnosticsDialog));stack(settings,button("Configuraciones favoritas",this::favoritesDialog));stack(settings,button("Bienvenida y tutorial",this::welcomeDialog));stack(settings,button("Restablecer ajustes",this::resetSettingsDialog));stack(settings,button("Privacidad",()->open("privacidad.html")));stack(settings,button("Eliminación de datos",()->open("eliminacion.html")));
  drawerRoot.addOnLayoutChangeListener((v,l,t,rr,bb,ol,ot,orr,obb)->{int width=rr-l,height=bb-t;if(width<=0||height<=0)return;drawerWidth=Math.min(dp(360),Math.min(Math.max(dp(270),Math.round(width*.40f)),Math.round(width*.57f)));if(drawerPopup.isShowing())drawerPopup.update(drawerWidth,height);});
  applyMenuMode();refresh();updateDock();askPermissions();}
  private LinearLayout menuSection(LinearLayout parent,String title){
@@ -554,6 +555,7 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
   ScrollView sc=new ScrollView(this);sc.addView(l);new AlertDialog.Builder(this).setTitle("Tanda de penaltis · independiente del marcador").setView(sc).setPositiveButton("Cerrar",null).show();
  }
  private void statsDialog(){
+  if(!requirePlan(PlanCatalog.Feature.ADVANCED_STATS))return;
   LinearLayout l=dialogBox();l.addView(text(home+"  /  "+away,15));
   for(int i=0;i<STAT_NAMES.length;i++){final int index=i;l.addView(text(STAT_NAMES[i],13));LinearLayout rr=row();l.addView(rr);for(int t=0;t<2;t++){final int team=t;TextView value=text(String.valueOf(stats[t][i]),16);add(rr,button("−",()->{stats[team][index]=Math.max(0,stats[team][index]-1);value.setText(String.valueOf(stats[team][index]));saveMatch();}));add(rr,value);add(rr,button("+",()->{stats[team][index]=Math.min(999,stats[team][index]+1);value.setText(String.valueOf(stats[team][index]));saveMatch();}));}}
   ScrollView sc=new ScrollView(this);sc.addView(l);new AlertDialog.Builder(this).setTitle("Estadísticas manuales").setView(sc).setNegativeButton("Cerrar",null).setPositiveButton("Mostrar gráfico",(d,w)->showMatchGraphic(1)).show();
@@ -647,6 +649,7 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
   if(instantButton!=null){String value=instantBusy?"Preparando repetición…":replayActive?"Volver al directo":instantEnabled?(thermalStatus>=3?"Memoria en pausa térmica":"Repetición · "+instantRecorder.availableSeconds()+" s"):"Repetición instantánea";if(!value.contentEquals(instantButton.getText()))instantButton.setText(value);}
  }
  private void instantDialog(){
+  if(!replayActive&&!requirePlan(PlanCatalog.Feature.INSTANT_REPLAY))return;
   if(rehearsal&&!replayActive){recordingsDialog(true);return;}
   if(replayActive){finishReplay("De vuelta al directo");return;}
   if(instantBusy){say("Preparando el fragmento");return;}
@@ -658,6 +661,7 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
   new AlertDialog.Builder(this).setTitle("Repetición instantánea · "+available+" s disponibles").setItems(options,(d,n)->{if(n==4){disableInstant();say("Memoria de jugadas borrada");return;}int seconds=new int[]{5,10,15,30}[n];if(instantRecorder.availableSeconds()<seconds-1){say("Aún no hay suficientes segundos guardados");return;}createInstantReplay(seconds);}).setNegativeButton("Cerrar",null).show();
  }
  private void createInstantReplay(int seconds){
+  if(!requirePlan(PlanCatalog.Feature.INSTANT_REPLAY))return;
   if(!instantCanCapture())return;
   InstantReplayRecorder.Clip clip=instantRecorder.take(seconds);if(clip==null){say("Aún no hay un fragmento disponible");return;}
   instantBusy=true;final int job=++instantJob;updateInstantBuffer();setDrawerOpen(false);say("Preparando repetición instantánea");
@@ -730,6 +734,7 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
   replayVideo=null;replayLabel=null;if(instantFile!=null){instantFile.delete();instantFile=null;}if(overlay!=null&&active&&surface)refresh();if(!message.isEmpty())say(message);updateLiveBadge();
  }
  private void rotationDialog(){
+  if(!requirePlan(PlanCatalog.Feature.SPONSOR_ROTATION))return;
   LinearLayout l=dialogBox();EditText[] fields=new EditText[3];for(int i=0;i<3;i++){fields[i]=field(rotatingSponsors[i],"Patrocinador "+(i+1));fields[i].setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(60)});l.addView(fields[i]);}
   Spinner sec=choices(new String[]{"Cada 10 segundos","Cada 15 segundos","Cada 30 segundos","Cada 60 segundos"},rotateSeconds==10?0:rotateSeconds==30?2:rotateSeconds==60?3:1);CheckBox enabled=new CheckBox(this);enabled.setText("Activar rotación de nombres");enabled.setChecked(rotateAds);l.addView(sec);l.addView(enabled);l.addView(text("Alterna los nombres en la franja bajo el marcador. El logo general no se utiliza durante la rotación.",13));
   new AlertDialog.Builder(this).setTitle("Publicidad rotativa").setView(l).setNegativeButton("Cancelar",null).setPositiveButton("Guardar",(d,w)->{for(int i=0;i<3;i++)rotatingSponsors[i]=fields[i].getText().toString().trim();rotateSeconds=new int[]{10,15,30,60}[sec.getSelectedItemPosition()];rotateAds=enabled.isChecked()&&(!rotatingSponsors[0].isEmpty()||!rotatingSponsors[1].isEmpty()||!rotatingSponsors[2].isEmpty());nextSponsor=0;rotatingCurrent="";if(rotateAds)showSponsor=true;saveStudio();saveMatch();refresh();}).show();
@@ -737,6 +742,7 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
  private void rotateSponsor(long now){if(!rotateAds||replayActive||advertUntil>now||matchGraphicUntil>now||eventUntil>now||now<nextSponsor)return;nextSponsor=now+rotateSeconds*1000L;for(int i=0;i<3;i++){int n=rotateIndex++%3;if(!rotatingSponsors[n].isEmpty()){rotatingCurrent=rotatingSponsors[n];refresh();return;}}}
  private int studioColor(){return new int[]{0xffd52239,0xffd6af55,0xff2878bf}[studioAccent];}
  private void animationDialog(){
+  if(!requirePlan(PlanCatalog.Feature.PREMIUM_GRAPHICS))return;
   LinearLayout l=dialogBox();Spinner goals=choices(new String[]{"Clásico · sin pulso","Pulso del marcador","Gol premium · emblema y pulso"},goalAnimation);Spinner colors=choices(new String[]{"Cuervos Red","Gold TV","Arena Blue"},studioAccent);Spinner durations=choices(new String[]{"5 segundos","10 segundos","15 segundos"},plateSeconds==5?0:plateSeconds==15?2:1);CheckBox animate=new CheckBox(this);animate.setText("Animar entrada y salida de placas");animate.setChecked(animatePlates);CheckBox quick=new CheckBox(this);quick.setText("Mostrar botón de repetición rápida");quick.setChecked(quickReplay);Spinner quickSec=choices(new String[]{"5 segundos","10 segundos","15 segundos","30 segundos"},quickReplaySeconds==5?0:quickReplaySeconds==15?2:quickReplaySeconds==30?3:1);
   l.addView(text("Animación de gol",13));l.addView(goals);l.addView(text("Color de cortinilla y gol premium",13));l.addView(colors);l.addView(text("Duración de placas del partido",13));l.addView(durations);l.addView(animate);l.addView(quick);l.addView(quickSec);l.addView(text("Los efectos aparecen en la imagen de cámara, grabación o directo. No modifican el resultado del encuentro.",13));
   AlertDialog d=new AlertDialog.Builder(this).setTitle("Animaciones TV").setView(l).setNegativeButton("Cancelar",null).setPositiveButton("Guardar",(x,w)->{goalAnimation=goals.getSelectedItemPosition();studioAccent=colors.getSelectedItemPosition();plateSeconds=new int[]{5,10,15}[durations.getSelectedItemPosition()];animatePlates=animate.isChecked();quickReplay=quick.isChecked();quickReplaySeconds=new int[]{5,10,15,30}[quickSec.getSelectedItemPosition()];saveStudio();updateQuickReplayButton();}).setNeutralButton("Ver cortinilla",(x,w)->{goalAnimation=goals.getSelectedItemPosition();studioAccent=colors.getSelectedItemPosition();plateSeconds=new int[]{5,10,15}[durations.getSelectedItemPosition()];animatePlates=animate.isChecked();quickReplay=quick.isChecked();quickReplaySeconds=new int[]{5,10,15,30}[quickSec.getSelectedItemPosition()];saveStudio();updateQuickReplayButton();showMatchGraphic(6);setDrawerOpen(false);}).create();d.show();
@@ -764,6 +770,7 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
  private org.json.JSONArray readList(String key){try{return new org.json.JSONArray(studio().getString(key,"[]"));}catch(Exception e){return new org.json.JSONArray();}}
  private void archiveResult(){if(rehearsal){say("Los resultados de ensayo no se guardan");return;}try{org.json.JSONArray old=readList("history"),next=new org.json.JSONArray();org.json.JSONObject obj=new org.json.JSONObject();obj.put("date",System.currentTimeMillis());obj.put("title",matchTitle);obj.put("result",home+" "+a+" – "+b+" "+away+(period==6?" (PEN "+penaltyGoals(0)+" – "+penaltyGoals(1)+")":""));next.put(obj);for(int i=0;i<Math.min(99,old.length());i++)next.put(old.get(i));studio().edit().putString("history",next.toString()).apply();say("Resultado guardado");}catch(Exception e){say("No se pudo guardar el resultado");}}
  private void exportResults(){
+  if(!requirePlan(PlanCatalog.Feature.CSV_EXPORT))return;
   if(rehearsal||busyStudio()){say("Exporta fuera de una sesión");return;}org.json.JSONArray list=readList("history");if(list.length()==0){say("Primero guarda un resultado en el historial");return;}
   StringBuilder csv=new StringBuilder("\ufeffFecha,Evento,Resultado\r\n");java.text.SimpleDateFormat df=new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm",Locale.US);
   for(int i=0;i<list.length();i++){org.json.JSONObject o=list.optJSONObject(i);if(o!=null)csv.append(LocalReport.csv(df.format(new java.util.Date(o.optLong("date"))))).append(',').append(LocalReport.csv(o.optString("title"))).append(',').append(LocalReport.csv(o.optString("result"))).append("\r\n");}
@@ -771,7 +778,7 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
  }
  private void noteDiagnostic(String code){String key=code;if(key.equals(lastDiagnostic))return;lastDiagnostic=key;if(diagnosticEvents.size()>=60)diagnosticEvents.removeFirst();diagnosticEvents.addLast(new java.text.SimpleDateFormat("HH:mm:ss",Locale.US).format(new java.util.Date())+" "+key);}
  private String diagnosticReport(){
-  StringBuilder b=new StringBuilder("CUERVOS TV 0.3.0 · Diagnóstico local\n");b.append("Android API: ").append(Build.VERSION.SDK_INT).append("\nCalidad: ").append(new String[]{"480p","720p","1080p"}[quality]).append("\nBatería: ").append(batteryPercent).append("%\nEstado térmico: ").append(thermalStatus).append("\nFPS (última medición): ").append(encoderFps).append("\nBitrate objetivo: ").append(encoderTarget).append("\nReconexiones: ").append(retryCount).append("\nEspacio libre MB: ").append(getFilesDir().getUsableSpace()/1048576L).append("\nAhorro gráfico: ").append(ecoMode).append("\nBitrate adaptativo: ").append(adaptiveRate).append("\nEventos de esta ejecución:\n");
+  StringBuilder b=new StringBuilder("CUERVOS TV 0.4.0 · Diagnóstico local\n");b.append("Android API: ").append(Build.VERSION.SDK_INT).append("\nCalidad: ").append(new String[]{"480p","720p","1080p"}[quality]).append("\nBatería: ").append(batteryPercent).append("%\nEstado térmico: ").append(thermalStatus).append("\nFPS (última medición): ").append(encoderFps).append("\nBitrate objetivo: ").append(encoderTarget).append("\nReconexiones: ").append(retryCount).append("\nEspacio libre MB: ").append(getFilesDir().getUsableSpace()/1048576L).append("\nAhorro gráfico: ").append(ecoMode).append("\nBitrate adaptativo: ").append(adaptiveRate).append("\nEventos de esta ejecución:\n");
   for(String event:diagnosticEvents)b.append(event).append('\n');return b.toString();
  }
  private void diagnosticsDialog(){
@@ -823,9 +830,11 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
  }
  private SeekBar slider(LinearLayout l,String label,int min,int max,int value){TextView t=text(label+" "+value,14);l.addView(t);SeekBar bar=new SeekBar(this);bar.setMax(max-min);bar.setProgress(clamp(value,min,max)-min);bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar b,int v,boolean user){t.setText(label+" "+(min+v));}public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}});l.addView(bar);return bar;}
  private void advancedScoreDialog(){
+  if(!requirePlan(PlanCatalog.Feature.ADVANCED_STYLE))return;
   LinearLayout l=dialogBox();CheckBox border=new CheckBox(this);border.setText("Contorno del marcador");border.setChecked(scoreOutline);Spinner colors=choices(new String[]{"Rojo Cuervos","Dorado","Azul","Blanco"},outlineColor);l.addView(border);l.addView(colors);SeekBar alpha=slider(l,"Opacidad %",40,100,scoreOpacity),margin=slider(l,"Margen %",1,8,scoreMargin);l.addView(text("Se aplica a los 12 diseños. El contorno y la opacidad se integran al vídeo; no cambian los resultados.",13));ScrollView sc=new ScrollView(this);sc.addView(l);new AlertDialog.Builder(this).setTitle("Personalización avanzada").setView(sc).setNegativeButton("Cancelar",null).setPositiveButton("Aplicar",(d,w)->{scoreOutline=border.isChecked();outlineColor=colors.getSelectedItemPosition();scoreOpacity=40+alpha.getProgress();scoreMargin=1+margin.getProgress();saveStudio();refresh();}).show();
  }
  private void watermarkDialog(){
+  if(!requirePlan(PlanCatalog.Feature.CUSTOM_WATERMARK))return;
   LinearLayout l=dialogBox();CheckBox enable=new CheckBox(this);enable.setText("Mostrar emblema y texto");enable.setChecked(watermark);l.addView(enable);EditText name=field(watermarkText,"Texto de la marca");name.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(24)});l.addView(name);Spinner corner=choices(new String[]{"Arriba izquierda","Arriba derecha","Abajo izquierda","Abajo derecha"},watermarkCorner);l.addView(corner);SeekBar alpha=slider(l,"Opacidad %",20,100,watermarkOpacity),size=slider(l,"Ancho %",8,20,watermarkSize);l.addView(text("Se muestra sobre la cámara y el vídeo normal; si coincide con el marcador se intenta cambiar de esquina. No cubre placas a pantalla completa ni repeticiones.",13));ScrollView sc=new ScrollView(this);sc.addView(l);new AlertDialog.Builder(this).setTitle("Marca de agua").setView(sc).setNegativeButton("Cancelar",null).setPositiveButton("Guardar",(d,w)->{watermark=enable.isChecked();watermarkText=name.getText().toString().trim();if(watermarkText.isEmpty())watermarkText="CUERVOS TV";watermarkCorner=corner.getSelectedItemPosition();watermarkOpacity=20+alpha.getProgress();watermarkSize=8+size.getProgress();saveStudio();refresh();}).show();
  }
  private void sponsorsCenter(){
@@ -855,14 +864,14 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
  }
  private void teamsDialog(){
   LinearLayout l=dialogBox();EditText h=field(home,"Equipo local"),v=field(away,"Equipo visitante");
-  Spinner theme=choices(DESIGNS,style);ImageView sample=new ImageView(this);sample.setScaleType(ImageView.ScaleType.FIT_CENTER);sample.setAdjustViewBounds(true);
+  String[] labeled=DESIGNS.clone();for(int n=0;n<labeled.length;n++)if(PlanCatalog.designTier(n)==PlanCatalog.Tier.PRO)labeled[n]+=" · PRO";Spinner theme=choices(labeled,style);ImageView sample=new ImageView(this);sample.setScaleType(ImageView.ScaleType.FIT_CENTER);sample.setAdjustViewBounds(true);
   l.addView(h);l.addView(v);l.addView(theme);l.addView(sample,new LinearLayout.LayoutParams(-1,dp(135)));
   theme.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
    @Override public void onItemSelected(android.widget.AdapterView<?> parent,View view,int position,long id){sample.setImageBitmap(renderScore(position,team(h.getText().toString(),"LOCAL"),team(v.getText().toString(),"VISITA")));}
    @Override public void onNothingSelected(android.widget.AdapterView<?> parent){}
   });
   ScrollView scroll=new ScrollView(this);scroll.addView(l);
-  new AlertDialog.Builder(this).setTitle("Equipos y diseño del marcador").setView(scroll).setNegativeButton("Cancelar",null).setPositiveButton("Guardar",(d,w)->{home=team(h.getText().toString(),"LOCAL");away=team(v.getText().toString(),"VISITA");style=theme.getSelectedItemPosition();refresh();saveMatch();}).show();
+  new AlertDialog.Builder(this).setTitle("Equipos y diseño del marcador").setView(scroll).setNegativeButton("Cancelar",null).setPositiveButton("Guardar",(d,w)->{home=team(h.getText().toString(),"LOCAL");away=team(v.getText().toString(),"VISITA");if(!requirePlan(PlanCatalog.designTier(theme.getSelectedItemPosition())))return;style=theme.getSelectedItemPosition();refresh();saveMatch();}).show();
  }
  private String facebookServer(String raw){
   try{
@@ -905,6 +914,7 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
      if(!secret.matches("[A-Za-z0-9_-]{1,512}")){key.setError("Introduce solo la clave, sin URL ni espacios");return;}
      endpoint=host+secret;
     }
+    if(q.getSelectedItemPosition()==2&&!requirePlan(PlanCatalog.Feature.FULL_HD))return;
     streamServer=host;quality=q.getSelectedItemPosition();
     getSharedPreferences("settings",MODE_PRIVATE).edit().putInt("quality",quality).apply();
     key.setText("");say("Facebook configurado");d.dismiss();
@@ -937,6 +947,17 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
   new AlertDialog.Builder(this).setTitle("Rendimiento y diagnóstico").setView(sc).setNegativeButton("Cerrar",null).setPositiveButton("Guardar",(d,w)->{ecoMode=eco.isChecked();boolean changed=adaptiveRate!=adaptive.isChecked();adaptiveRate=adaptive.isChecked();if(changed){bitratePolicy.reset(baseBitrate());if(camera.isStreaming()&&!camera.isRecording())try{camera.setVideoBitrateOnFly(baseBitrate());encoderTarget=baseBitrate();}catch(Exception ignored){}}saveStudio();refresh();}).show();
  }
  private boolean busyStudio(){return connecting||sessionRequested||replayActive||instantBusy||camera!=null&&(camera.isStreaming()||camera.isRecording());}
+ private boolean requirePlan(PlanCatalog.Feature feature){return requirePlan(feature.tier);}
+ private boolean requirePlan(PlanCatalog.Tier tier){if(planAccess.allows(tier))return true;plansDialog();return false;}
+ private void plansDialog(){
+  if(busyStudio()){say("Consulta los planes fuera de una sesión");return;}
+  LinearLayout l=dialogBox();TextView heading=text("CUERVOS TV · FREE & PRO",20);l.addView(heading);
+  l.addView(text("BETA DE VALIDACIÓN · Todas las herramientas están habilitadas para pruebas. No hay compras ni renovaciones.",13));
+  LinearLayout free=new LinearLayout(this);free.setOrientation(1);free.setPadding(dp(12),dp(12),dp(12),dp(12));free.setBackgroundColor(0xff263142);free.addView(text("FREE · $0 MXN",19));free.addView(text("Transmisión 480p / 720p\n3 diseños de marcador\nReloj, goles y escudos\nGrabación MP4 y biblioteca\nSeguridad, diagnóstico y reconexión",14));stack(l,free);
+  LinearLayout pro=new LinearLayout(this);pro.setOrientation(1);pro.setPadding(dp(12),dp(12),dp(12),dp(12));pro.setBackgroundColor(0xff472333);TextView price=text("PRO · $"+PlanCatalog.MONTHLY_MXN+" MXN / mes",20);price.setTextColor(0xffffcf80);pro.addView(price);pro.addView(text("Precio previsto, no disponible para contratación",13));pro.addView(text("Incluye FREE, más 1080p, los 12 marcadores, repetición instantánea, gráficos premium, personalización, estadísticas, patrocinadores rotativos, favoritos adicionales y CSV.",14));stack(l,pro);
+  l.addView(text("La suscripción comercial requerirá validación de compras del servidor. La beta no contiene facturación ni guarda datos de pago. No se bloqueará una sesión en curso.",12));
+  ScrollView sc=new ScrollView(this);sc.addView(l);new AlertDialog.Builder(this).setTitle("Planes de CUERVOS TV").setView(sc).setPositiveButton("Cerrar",null).show();
+ }
  private void welcomeDialog(){
   if(busyStudio()){say("Abre el tutorial fuera de una sesión");return;}
   LinearLayout l=dialogBox();ImageView emblem=new ImageView(this);emblem.setImageBitmap(brandBitmap);emblem.setScaleType(ImageView.ScaleType.FIT_CENTER);l.addView(emblem,new LinearLayout.LayoutParams(-1,dp(86)));TextView heading=text("CUERVOS TV · ESTUDIO DEPORTIVO",20);heading.setGravity(Gravity.CENTER);l.addView(heading);l.addView(text("Practica el control del marcador, las animaciones, la publicidad y los clips sin iniciar un directo.",14));
@@ -986,6 +1007,7 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
   getSharedPreferences("settings",MODE_PRIVATE).edit().putInt("quality",quality).apply();saveMatch();saveStudio();refresh();updateLiveBadge();
  }
  private void favoritesDialog(){
+  if(!requirePlan(PlanCatalog.Feature.EXTRA_PRESETS))return;
   if(rehearsal||busyStudio()){say("Configura favoritos fuera del ensayo o sesión");return;}
   String[] names=new String[3];for(int i=0;i<3;i++)names[i]=studio().getString("favoriteName"+i,"Espacio "+(i+1)+" · vacío");
   new AlertDialog.Builder(this).setTitle("Configuraciones favoritas").setItems(names,(d,n)->{new AlertDialog.Builder(this).setTitle(names[n]).setItems(new String[]{"Guardar configuración actual","Aplicar configuración","Eliminar favorito"},(x,k)->{

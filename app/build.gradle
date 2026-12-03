@@ -2,7 +2,7 @@ plugins { id 'com.android.application' }
 android {
  namespace 'com.cuervostv.live'
  compileSdk 36
- defaultConfig { applicationId 'com.cuervostv.live'; minSdk 23; targetSdk 35; versionCode 17; versionName '0.3.1'; manifestPlaceholders = [appLabel: 'CUERVOS TV'] }
+ defaultConfig { applicationId 'com.cuervostv.live'; minSdk 23; targetSdk 35; versionCode 18; versionName '0.4.0'; manifestPlaceholders = [appLabel: 'CUERVOS TV'] }
  buildTypes {
   debug {
    applicationIdSuffix '.test'
@@ -39,3 +39,16 @@ tasks.register('checkLocalReport', JavaExec) {
     mainClass = 'com.cuervostv.live.LocalReportCheck'
 }
 tasks.matching { it.name == 'assembleDebug' }.configureEach { dependsOn tasks.named('checkLocalReport') }
+
+tasks.register('compilePlanCatalogCheck', JavaCompile) {
+    source = files('src/main/java/com/cuervostv/live/PlanCatalog.java','src/testSupport/java/com/cuervostv/live/PlanCatalogCheck.java')
+    classpath = files()
+    destinationDirectory.set(layout.buildDirectory.dir('plan-catalog-check'))
+    options.release.set(17)
+}
+tasks.register('checkPlanCatalog', JavaExec) {
+    dependsOn tasks.named('compilePlanCatalogCheck')
+    classpath = files(layout.buildDirectory.dir('plan-catalog-check'))
+    mainClass = 'com.cuervostv.live.PlanCatalogCheck'
+}
+tasks.matching { it.name == 'assembleDebug' }.configureEach { dependsOn tasks.named('checkPlanCatalog') }
