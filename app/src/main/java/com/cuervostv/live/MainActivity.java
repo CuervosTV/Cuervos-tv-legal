@@ -46,8 +46,8 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
  private PlanCatalog.Access planAccess=PlanCatalog.Access.beta();
  private boolean freePlanTest=false;
  private boolean mandatoryWatermark(){return freePlanTest||freeWatermarkTest;}
- private void enforcePlanLimits(){if(!freePlanTest)return;style=PlanCatalog.freeDesign(style);quality=PlanCatalog.freeQuality(quality);scoreOutline=false;scoreOpacity=100;goalAnimation=0;rotateAds=false;rotatingCurrent="";}
- private void selectTestPlan(boolean free){if(busyStudio()||rehearsal)return;freePlanTest=free;planAccess=free?PlanCatalog.Access.free():PlanCatalog.Access.beta();getSharedPreferences("settings",MODE_PRIVATE).edit().putBoolean("freePlanTest070",free).apply();disableInstant();clearGraphics();enforcePlanLimits();refresh();updateQuickReplayButton();say(free?"FREE de prueba activo":"PRO de prueba activo · sin compras");}
+ private void enforcePlanLimits(){if(!freePlanTest)return;style=PlanCatalog.freeDesign(style);quality=PlanCatalog.freeQuality(quality);scoreOutline=false;scoreOpacity=100;goalAnimation=0;scoreMargin=1;rotateAds=false;rotatingCurrent="";}
+ private void selectTestPlan(boolean free){if(busyStudio()||rehearsal)return;freePlanTest=free;planAccess=free?PlanCatalog.Access.free():PlanCatalog.Access.beta();getSharedPreferences("settings",MODE_PRIVATE).edit().putBoolean("freePlanTest070",free).apply();disableInstant();clearGraphics();enforcePlanLimits();saveMatch();saveStudio();getSharedPreferences("settings",MODE_PRIVATE).edit().putInt("quality",quality).apply();refresh();updateQuickReplayButton();say(free?"FREE de prueba activo":"PRO de prueba activo · sin compras");}
  private LinearLayout quickDock,quickScoreBar;
  private Button dockLive,dockClock,dockMic,dockRecord,dockReplay,modeToggle;
  private ScrollView drawerScroll;
@@ -129,7 +129,7 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
  private long elapsed=0, startedAt=0;
  private boolean ticking=false, surface=false, active=false, muted=false, stopping=false, connecting=false;
  private int lastSecond=-1;
- private static final String[] QA_ITEMS={"Menú y vista limpia","Marcador, reloj y diseño","Cámara horizontal y marca de agua FREE / PRO","Ensayo y restauración del partido","Grabación MP4 y audio","Biblioteca y reproducción de clips","Transmisión autorizada y recepción","Menú invisible en vídeo recibido","Reconexión controlada","Repetición instantánea","Guardado de jugadas y recuperación tras reinicio","Resumen consecutivo y cancelación","Partido completo y temperatura","Exportación y conservación de datos"};
+ private static final String[] QA_ITEMS={"Menú y vista limpia","Marcador, reloj y diseño","Cámara horizontal y marca de agua FREE / PRO","Ensayo y restauración del partido","Grabación MP4 y audio","Biblioteca y reproducción de clips","Transmisión autorizada y recepción","Menú invisible en vídeo recibido","Reconexión controlada","Repetición instantánea","Guardado de jugadas y recuperación tras reinicio","Resumen consecutivo y cancelación","Partido completo y temperatura","Exportación y conservación de datos","Permisos denegados y revocados","FREE: tres diseños y máximo 720p","FREE: marca obligatoria y bloqueo de repeticiones","PRO beta: acceso y cambio fuera de sesión","Privacidad y eliminación de datos"};
  private static final long RECORD_MIN_BYTES=300L*1024*1024, RECORD_STOP_BYTES=100L*1024*1024;
  private final Runnable ticker=new Runnable(){ public void run(){
   if(!active)return;long now=SystemClock.elapsedRealtime();boolean expired=false;
@@ -242,7 +242,7 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
   View extra=quickDock.findViewWithTag("advancedDock");if(extra!=null)extra.setVisibility(advancedView?View.VISIBLE:View.GONE);
   boolean streaming=camera!=null&&camera.isStreaming(),recording=camera!=null&&camera.isRecording();
   String liveText=rehearsal?"Ensayo":connecting?"Cancelar":streaming?"■ DETENER":"● DIRECTO";if(!liveText.contentEquals(dockLive.getText()))dockLive.setText(liveText);
-  String replayText=replayActive?"■ Volver":"Repetir";if(!replayText.contentEquals(dockReplay.getText()))dockReplay.setText(replayText);
+  String replayText=replayActive?"■ Volver":freePlanTest?"Repetir · PRO":"Repetir";if(!replayText.contentEquals(dockReplay.getText()))dockReplay.setText(replayText);
   String clockText=ticking?"Ⅱ Reloj":"▶ Reloj";if(!clockText.contentEquals(dockClock.getText()))dockClock.setText(clockText);
   String micText=muted?"Mic OFF":"Mic ON";if(!micText.contentEquals(dockMic.getText()))dockMic.setText(micText);
   String recText=recording?"■ REC":"Grabar";if(!recText.contentEquals(dockRecord.getText()))dockRecord.setText(recText);
@@ -325,7 +325,7 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
  private void saveMatch(){if(rehearsal)return;android.content.SharedPreferences.Editor edit=getSharedPreferences("match",MODE_PRIVATE).edit().putString("home",home).putString("away",away).putInt("homeScore",a).putInt("awayScore",b).putInt("style",style).putInt("period",period).putInt("homeColor",homeColor).putInt("awayColor",awayColor).putInt("position",position).putInt("scalePercent",scalePercent).putBoolean("visibleScore",visibleScore).putBoolean("showPeriod",showPeriod) .putBoolean("showSponsor",showSponsor).putBoolean("autoGoal",autoGoal).putString("sponsor",sponsor).putLong("elapsed",elapsed+(ticking?SystemClock.elapsedRealtime()-startedAt:0L)).putInt("adTheme",adTheme);for(int t=0;t<2;t++){for(int i=0;i<STAT_NAMES.length;i++)edit.putInt("stat_"+t+"_"+i,stats[t][i]);edit.putString("pen_"+t,penalties[t]).putString("lineup_"+t,lineups[t]);}edit.apply();}
  private void open(String page){if(busyStudio()||rehearsal){say("Consulta el documento fuera de una sesión");return;}try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://cuervostv.github.io/Cuervos-tv-legal/"+page)));}catch(android.content.ActivityNotFoundException e){say("No hay navegador disponible");}}
  private void privacyDialog(){
-  LinearLayout l=dialogBox();l.addView(text("Aviso de privacidad de la beta 0.8.0",18));
+  LinearLayout l=dialogBox();l.addView(text("Aviso de privacidad de la beta 0.9.0",18));
   l.addView(text("Cámara y micrófono: se usan para la vista previa, grabación y transmisión que inicies. Los permisos pueden revocarse en Ajustes de Android. No se solicitan contactos ni ubicación.\n\nTransmisión: al iniciar un directo autorizado, el vídeo y el audio habilitado se envían a Facebook mediante RTMPS. Facebook trata ese contenido conforme a sus propios términos. La clave se mantiene en memoria y no se guarda en preferencias.\n\nDatos locales: resultados, equipos, escudos, ajustes y clips permanecen en el almacenamiento de la app. La memoria de repetición es opcional y no contiene audio. Los clips guardados permanecen hasta su eliminación. Las exportaciones salen del almacenamiento privado por elección del usuario.\n\nDiagnóstico: el reporte técnico es local y su exportación es voluntaria. No hay compras reales, cuentas propias ni publicidad de terceros integrada en esta beta.",14));
   ScrollView sc=new ScrollView(this);sc.addView(l);new AlertDialog.Builder(this).setTitle("Privacidad y permisos").setView(sc).setNegativeButton("Cerrar",null).setNeutralButton("Aviso web",(d,w)->open("privacidad.html")).setPositiveButton("Gestionar permisos",(d,w)->{if(busyStudio()||rehearsal){say("Finaliza la sesión antes de abrir Ajustes");return;}try{startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName())));}catch(Exception e){say("Abre Ajustes de Android");}}).show();
  }
@@ -685,7 +685,7 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
   new Thread(()->{boolean ok=false;try(java.io.InputStream in=new java.io.FileInputStream(file);java.io.OutputStream out=getContentResolver().openOutputStream(uri)){if(out==null)throw new java.io.IOException();byte[] buf=new byte[65536];int n;while((n=in.read(buf))!=-1)out.write(buf,0,n);ok=true;}catch(Exception ignored){}final boolean saved=ok;runOnUiThread(()->Toast.makeText(this,saved?"MP4 exportado":"No se pudo exportar",Toast.LENGTH_LONG).show());}).start();
  }
  private void disableInstant(){saveHighlights=false;instantEnabled=false;instantBusy=false;instantJob++;instantRecorder.setCapture(false);if(instantButton!=null)instantButton.setText("Repetición instantánea");}
- private boolean instantCanCapture(){return instantEnabled&&active&&surface&&sessionRequested&&camera!=null&&camera.isStreaming()&&!connecting&&!camera.isRecording()&&!instantBusy&&!replayActive&&thermalStatus<3;}
+ private boolean instantCanCapture(){return !freePlanTest&&instantEnabled&&active&&surface&&sessionRequested&&camera!=null&&camera.isStreaming()&&!connecting&&!camera.isRecording()&&!instantBusy&&!replayActive&&thermalStatus<3;}
  private void updateInstantBuffer(){
   boolean capture=instantCanCapture();if(instantRecorder.setCapture(capture)&&capture)try{camera.requestKeyFrame();}catch(Exception ignored){}
   if(instantButton!=null){String value=instantBusy?"Preparando repetición…":replayActive?"Volver al directo":instantEnabled?(thermalStatus>=3?"Memoria en pausa térmica":"Repetición · "+instantRecorder.availableSeconds()+" s"):"Repetición instantánea";if(!value.contentEquals(instantButton.getText()))instantButton.setText(value);}
@@ -786,7 +786,7 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
   Spinner sec=choices(new String[]{"Cada 10 segundos","Cada 15 segundos","Cada 30 segundos","Cada 60 segundos"},rotateSeconds==10?0:rotateSeconds==30?2:rotateSeconds==60?3:1);CheckBox enabled=new CheckBox(this);enabled.setText("Activar rotación de nombres");enabled.setChecked(rotateAds);l.addView(sec);l.addView(enabled);l.addView(text("Alterna los nombres en la franja bajo el marcador. El logo general no se utiliza durante la rotación.",13));
   new AlertDialog.Builder(this).setTitle("Publicidad rotativa").setView(l).setNegativeButton("Cancelar",null).setPositiveButton("Guardar",(d,w)->{for(int i=0;i<3;i++)rotatingSponsors[i]=fields[i].getText().toString().trim();rotateSeconds=new int[]{10,15,30,60}[sec.getSelectedItemPosition()];rotateAds=enabled.isChecked()&&(!rotatingSponsors[0].isEmpty()||!rotatingSponsors[1].isEmpty()||!rotatingSponsors[2].isEmpty());nextSponsor=0;rotatingCurrent="";if(rotateAds)showSponsor=true;saveStudio();saveMatch();refresh();}).show();
  }
- private void rotateSponsor(long now){if(!rotateAds||replayActive||advertUntil>now||matchGraphicUntil>now||eventUntil>now||now<nextSponsor)return;nextSponsor=now+rotateSeconds*1000L;for(int i=0;i<3;i++){int n=rotateIndex++%3;if(!rotatingSponsors[n].isEmpty()){rotatingCurrent=rotatingSponsors[n];refresh();return;}}}
+ private void rotateSponsor(long now){if(freePlanTest||!rotateAds||replayActive||advertUntil>now||matchGraphicUntil>now||eventUntil>now||now<nextSponsor)return;nextSponsor=now+rotateSeconds*1000L;for(int i=0;i<3;i++){int n=rotateIndex++%3;if(!rotatingSponsors[n].isEmpty()){rotatingCurrent=rotatingSponsors[n];refresh();return;}}}
  private int studioColor(){return new int[]{0xffd52239,0xffd6af55,0xff2878bf}[studioAccent];}
  private void animationDialog(){
   if(!requirePlan(PlanCatalog.Feature.PREMIUM_GRAPHICS))return;
@@ -826,7 +826,7 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
  }
  private void noteDiagnostic(String code){String key=code;if(key.equals(lastDiagnostic))return;lastDiagnostic=key;if(diagnosticEvents.size()>=60)diagnosticEvents.removeFirst();diagnosticEvents.addLast(new java.text.SimpleDateFormat("HH:mm:ss",Locale.US).format(new java.util.Date())+" "+key);}
  private String diagnosticReport(){
-  StringBuilder b=new StringBuilder("CUERVOS TV 0.8.0 · Diagnóstico local\n");b.append("Android API: ").append(Build.VERSION.SDK_INT).append("\nCalidad: ").append(new String[]{"480p","720p","1080p"}[quality]).append("\nBatería: ").append(batteryPercent).append("%\nEstado térmico: ").append(thermalStatus).append("\nFPS (última medición): ").append(encoderFps).append("\nBitrate objetivo: ").append(encoderTarget).append("\nReconexiones: ").append(retryCount).append("\nEspacio libre MB: ").append(getFilesDir().getUsableSpace()/1048576L).append("\nAhorro gráfico: ").append(ecoMode).append("\nBitrate adaptativo: ").append(adaptiveRate).append("\nEventos de esta ejecución:\n");
+  StringBuilder b=new StringBuilder("CUERVOS TV 0.9.0 · Diagnóstico local\n");b.append("Android API: ").append(Build.VERSION.SDK_INT).append("\nCalidad: ").append(new String[]{"480p","720p","1080p"}[quality]).append("\nBatería: ").append(batteryPercent).append("%\nEstado térmico: ").append(thermalStatus).append("\nFPS (última medición): ").append(encoderFps).append("\nBitrate objetivo: ").append(encoderTarget).append("\nReconexiones: ").append(retryCount).append("\nEspacio libre MB: ").append(getFilesDir().getUsableSpace()/1048576L).append("\nAhorro gráfico: ").append(ecoMode).append("\nBitrate adaptativo: ").append(adaptiveRate).append("\nEventos de esta ejecución:\n");
   for(String event:diagnosticEvents)b.append(event).append('\n');return b.toString();
  }
  private void diagnosticsDialog(){
@@ -913,7 +913,7 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
    @Override public void onNothingSelected(android.widget.AdapterView<?> parent){}
   });
   ScrollView scroll=new ScrollView(this);scroll.addView(l);
-  new AlertDialog.Builder(this).setTitle("Equipos y diseño del marcador").setView(scroll).setNegativeButton("Cancelar",null).setPositiveButton("Guardar",(d,w)->{home=team(h.getText().toString(),"LOCAL");away=team(v.getText().toString(),"VISITA");if(!requirePlan(PlanCatalog.designTier(theme.getSelectedItemPosition())))return;style=theme.getSelectedItemPosition();refresh();saveMatch();}).show();
+  new AlertDialog.Builder(this).setTitle("Equipos y diseño del marcador").setView(scroll).setNegativeButton("Cancelar",null).setPositiveButton("Guardar",(d,w)->{if(!requirePlan(PlanCatalog.designTier(theme.getSelectedItemPosition())))return;home=team(h.getText().toString(),"LOCAL");away=team(v.getText().toString(),"VISITA");style=theme.getSelectedItemPosition();refresh();saveMatch();}).show();
  }
  private String facebookServer(String raw){
   try{
@@ -949,6 +949,7 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
    d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
     String host=facebookServer(server.getText().toString());
     if(host==null){server.setError("Usa una dirección RTMPS válida de Facebook");return;}
+    if(q.getSelectedItemPosition()==2&&!requirePlan(PlanCatalog.Feature.FULL_HD))return;
     String secret=key.getText().toString().trim();
     if(secret.isEmpty()){
      if(endpoint.isEmpty()||!host.equals(streamServer)){key.setError("Introduce la clave de esta transmisión");return;}
@@ -956,7 +957,6 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
      if(!secret.matches("[A-Za-z0-9_-]{1,512}")){key.setError("Introduce solo la clave, sin URL ni espacios");return;}
      endpoint=host+secret;
     }
-    if(q.getSelectedItemPosition()==2&&!requirePlan(PlanCatalog.Feature.FULL_HD))return;
     streamServer=host;quality=q.getSelectedItemPosition();
     getSharedPreferences("settings",MODE_PRIVATE).edit().putInt("quality",quality).apply();
     key.setText("");say("Facebook configurado");d.dismiss();
@@ -994,13 +994,13 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
  private void validationDialog(){
   if(rehearsal||busyStudio()){say("Realiza la revisión fuera de una sesión");return;}
   LinearLayout l=dialogBox();TextView count=text("",18);l.addView(count);l.addView(text("Marca únicamente pruebas que hayas realizado correctamente en este teléfono. No son comprobaciones automáticas ni certifican la publicación.",13));
-  CheckBox[] checks=new CheckBox[QA_ITEMS.length];android.content.SharedPreferences p=getSharedPreferences("validation_060",MODE_PRIVATE);
+  CheckBox[] checks=new CheckBox[QA_ITEMS.length];android.content.SharedPreferences p=getSharedPreferences("validation_090",MODE_PRIVATE);
   Runnable update=()->{int n=0;for(CheckBox box:checks)if(box!=null&&box.isChecked())n++;count.setText(n+" / "+QA_ITEMS.length+" pruebas físicas confirmadas");};
   for(int i=0;i<QA_ITEMS.length;i++){final int index=i;CheckBox cb=new CheckBox(this);checks[i]=cb;cb.setText(QA_ITEMS[i]);cb.setChecked(p.getBoolean("test"+i,false));cb.setOnCheckedChangeListener((v,c)->{p.edit().putBoolean("test"+index,c).apply();update.run();});l.addView(cb);}
-  update.run();ScrollView sc=new ScrollView(this);sc.addView(l);new AlertDialog.Builder(this).setTitle("Validación de estabilidad 0.6.0").setView(sc).setNegativeButton("Cerrar",null).setNeutralButton("Exportar TXT",(d,w)->{StringBuilder out=new StringBuilder("CUERVOS TV 0.6.0 — validación manual\n");for(int i=0;i<checks.length;i++)out.append(checks[i].isChecked()?"CONFIRMADA: ":"PENDIENTE: ").append(QA_ITEMS[i]).append('\n');out.append("Autodeclaración del probador; no implica aprobación de Google Play.\n");exportLocalDocument("Cuervos_validacion_060.txt","text/plain",out.toString());}).setPositiveButton("Listo",null).show();
+  update.run();ScrollView sc=new ScrollView(this);sc.addView(l);new AlertDialog.Builder(this).setTitle("Validación de candidata beta 0.9.0").setView(sc).setNegativeButton("Cerrar",null).setNeutralButton("Exportar TXT",(d,w)->{StringBuilder out=new StringBuilder("CUERVOS TV 0.9.0 — validación manual\n");for(int i=0;i<checks.length;i++)out.append(checks[i].isChecked()?"CONFIRMADA: ":"PENDIENTE: ").append(QA_ITEMS[i]).append('\n');out.append("Autodeclaración del probador; no implica aprobación de Google Play.\n");exportLocalDocument("Cuervos_validacion_090.txt","text/plain",out.toString());}).setPositiveButton("Listo",null).show();
  }
  private void plansDialog(){
-  if(busyStudio()){say("Consulta los planes fuera de una sesión");return;}
+  if(rehearsal||busyStudio()){say("Consulta los planes fuera de una sesión");return;}
   LinearLayout l=dialogBox();TextView heading=text("CUERVOS TV · FREE & PRO",20);l.addView(heading);
   l.addView(text("BETA · Sin compras, cobros ni renovaciones. Selecciona un modo de prueba; no equivale a una suscripción.",13));TextView mode=text(freePlanTest?"Modo activo: FREE de prueba":"Modo activo: PRO de prueba",16);l.addView(mode);l.addView(button("Probar FREE",()->{selectTestPlan(true);mode.setText(freePlanTest?"Modo activo: FREE de prueba":"Modo activo: PRO de prueba");}));l.addView(button("Probar PRO",()->{selectTestPlan(false);mode.setText(freePlanTest?"Modo activo: FREE de prueba":"Modo activo: PRO de prueba");}));l.addView(button("Marca obligatoria / configurable (solo PRO beta)",()->{if(busyStudio()||rehearsal||freePlanTest)return;freeWatermarkTest=!freeWatermarkTest;getSharedPreferences("settings",MODE_PRIVATE).edit().putBoolean("freeWatermarkTest",freeWatermarkTest).apply();applyWatermarkFilter();say(freeWatermarkTest?"Marca obligatoria de prueba":"Marca configurable de prueba");}));l.addView(button("Restaurar compras · no disponible en beta",()->say("No hay compras reales que restaurar")));
   LinearLayout free=new LinearLayout(this);free.setOrientation(1);free.setPadding(dp(12),dp(12),dp(12),dp(12));free.setBackgroundColor(0xff263142);free.addView(text("FREE · $0 MXN",19));free.addView(text("Transmisión 480p / 720p\n3 diseños de marcador\nReloj, goles y escudos\nGrabación MP4 y biblioteca\nSeguridad, diagnóstico y reconexión",14));stack(l,free);
