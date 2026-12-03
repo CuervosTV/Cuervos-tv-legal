@@ -2,7 +2,7 @@ plugins { id 'com.android.application' }
 android {
  namespace 'com.cuervostv.live'
  compileSdk 36
- defaultConfig { applicationId 'com.cuervostv.live'; minSdk 23; targetSdk 35; versionCode 15; versionName '0.2.4'; manifestPlaceholders = [appLabel: 'CUERVOS TV'] }
+ defaultConfig { applicationId 'com.cuervostv.live'; minSdk 23; targetSdk 35; versionCode 16; versionName '0.3.0'; manifestPlaceholders = [appLabel: 'CUERVOS TV'] }
  buildTypes {
   debug {
    applicationIdSuffix '.test'
@@ -26,3 +26,16 @@ tasks.register('checkBitratePolicy', JavaExec) {
     mainClass = 'com.cuervostv.live.BitratePolicyCheck'
 }
 tasks.matching { it.name == 'assembleDebug' }.configureEach { dependsOn tasks.named('checkBitratePolicy') }
+
+tasks.register('compileLocalReportCheck', JavaCompile) {
+    source = files('src/main/java/com/cuervostv/live/LocalReport.java','src/testSupport/java/com/cuervostv/live/LocalReportCheck.java')
+    classpath = files()
+    destinationDirectory.set(layout.buildDirectory.dir('local-report-check'))
+    options.release.set(17)
+}
+tasks.register('checkLocalReport', JavaExec) {
+    dependsOn tasks.named('compileLocalReportCheck')
+    classpath = files(layout.buildDirectory.dir('local-report-check'))
+    mainClass = 'com.cuervostv.live.LocalReportCheck'
+}
+tasks.matching { it.name == 'assembleDebug' }.configureEach { dependsOn tasks.named('checkLocalReport') }
