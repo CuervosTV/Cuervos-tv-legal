@@ -39,7 +39,7 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
  private int quickReplaySeconds=10;
  private Button recordButton;
  private LinearLayout quickDock,quickScoreBar;
- private Button dockLive,dockClock,dockMic,dockRecord,modeToggle;
+ private Button dockLive,dockClock,dockMic,dockRecord,dockReplay,modeToggle;
  private ScrollView drawerScroll;
  private boolean cleanView=false,advancedView=false,quickScoreOpen=false;
  private int activeSection=-1;
@@ -172,7 +172,7 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
  LinearLayout fast=row();panel.addView(fast);add(fast,actionButton("Gol local",()->addGoal(true),0xff9d2635));add(fast,actionButton("Gol visita",()->addGoal(false),0xff205e8a));
  LinearLayout correction=row();panel.addView(correction);add(correction,button("Local −",()->correctGoal(true)));add(correction,button("Visita −",()->correctGoal(false)));
  LinearLayout controls=row();panel.addView(controls);add(controls,actionButton("Reloj ▶/Ⅱ",this::toggleClock,0xff1d694e));periodQuick=button("1T / 2T",this::quickPeriod);add(controls,periodQuick);
- live=actionButton("Transmitir",()->{if(camera.isStreaming()||connecting)stop("Transmisión finalizada");else confirmStart();},0xffb51e38);stack(panel,live);
+ live=actionButton("Transmitir",this::dockLiveAction,0xffb51e38);stack(panel,live);
  LinearLayout direct=menuSection(panel,"DIRECTO Y CÁMARA");rehearsalButton=actionButton("Modo de ensayo",this::rehearsalDialog,0xff315d88);stack(direct,rehearsalButton);
  LinearLayout lr=row();direct.addView(lr);add(lr,button("Cámara",()->{if(camera.isOnPreview()||camera.isStreaming()){try{camera.switchCamera();updateZoomLabel();}catch(Exception e){say("No se pudo cambiar de cámara");}}}));mic=button("Micrófono ON",()->{muted=!muted;applyMute();});add(lr,mic);
  LinearLayout zr=row();direct.addView(zr);add(zr,button("Zoom −",()->changeZoom(-0.25f)));zoomReset=button("1.0×",()->changeZoom(0f));add(zr,zoomReset);add(zr,button("Zoom +",()->changeZoom(0.25f)));stack(direct,button("Ajustes de imagen",this::cameraDialog));stack(direct,button("Servidor y calidad",this::serverDialog));stack(direct,button("Lista previa al directo",()->preflight(false)));stack(direct,button("Estado de transmisión",this::connectionDialog));
@@ -200,7 +200,7 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
   LinearLayout nav=row();quickDock.addView(nav);
   dockLive=dockButton("● DIRECTO","Iniciar o detener transmisión",this::dockLiveAction,0xffb51e38);dockAdd(nav,dockLive);
   Button scoreTab=dockButton("Marcador","Mostrar controles rápidos del marcador",()->{quickScoreOpen=!quickScoreOpen;updateDock();},0xff263142);scoreTab.setOnLongClickListener(v->{openMenuSection(1,true);return true;});dockAdd(nav,scoreTab);
-  dockAdd(nav,dockButton("Repetir","Repetición rápida",this::dockReplayAction,0xff263142));
+  dockReplay=dockButton("Repetir","Repeticiones",this::dockReplayAction,0xff263142);dockAdd(nav,dockReplay);
   dockAdd(nav,dockButton("Diseño","Identidad y patrocinadores",()->openMenuSection(3,true),0xff263142));
   dockAdd(nav,dockButton("Más","Todos los ajustes",()->{openMenuSection(-1,true);},0xff263142));
   dockAdd(nav,dockButton("Ocultar","Ocultar controles locales",()->setCleanView(true),0xff263142));
@@ -218,7 +218,7 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
    new AlertDialog.Builder(this).setTitle("Finalizar directo").setMessage("¿Detener la transmisión actual?").setNegativeButton("Continuar",null).setPositiveButton("Detener",(d,w)->stop("Transmisión finalizada")).show();
   }else confirmStart();
  }
- private void dockReplayAction(){if(replayActive||rehearsal||sessionRequested&&camera!=null&&camera.isStreaming()&&!connecting)quickReplayAction();else openMenuSection(2,true);}
+ private void dockReplayAction(){if(replayActive||rehearsal||quickReplay&&sessionRequested&&camera!=null&&camera.isStreaming()&&!connecting)quickReplayAction();else openMenuSection(2,true);}
  private void setCleanView(boolean value){cleanView=value;if(value)setDrawerOpen(false);updateDock();updateQuickReplayButton();}
  private void updateDock(){
   if(quickDock==null)return;
@@ -227,10 +227,11 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
   View extra=quickDock.findViewWithTag("advancedDock");if(extra!=null)extra.setVisibility(advancedView?View.VISIBLE:View.GONE);
   boolean streaming=camera!=null&&camera.isStreaming(),recording=camera!=null&&camera.isRecording();
   String liveText=rehearsal?"Ensayo":connecting?"Cancelar":streaming?"■ DETENER":"● DIRECTO";if(!liveText.contentEquals(dockLive.getText()))dockLive.setText(liveText);
+  String replayText=replayActive?"■ Volver":"Repetir";if(!replayText.contentEquals(dockReplay.getText()))dockReplay.setText(replayText);
   String clockText=ticking?"Ⅱ Reloj":"▶ Reloj";if(!clockText.contentEquals(dockClock.getText()))dockClock.setText(clockText);
   String micText=muted?"Mic OFF":"Mic ON";if(!micText.contentEquals(dockMic.getText()))dockMic.setText(micText);
   String recText=recording?"■ REC":"Grabar";if(!recText.contentEquals(dockRecord.getText()))dockRecord.setText(recText);
-  if(drawerHandle!=null){drawerHandle.setText(cleanView?"☰":"‹");drawerHandle.setContentDescription(cleanView?"Mostrar controles":"Abrir menú");}
+  if(drawerHandle!=null){String handleText=cleanView?"☰":"‹";if(!handleText.contentEquals(drawerHandle.getText())){drawerHandle.setText(handleText);drawerHandle.setContentDescription(cleanView?"Mostrar controles":"Abrir menú");}}
  }
  private void applyMenuMode(){if(menuHeaders.isEmpty())return;for(int n=0;n<menuHeaders.size();n++){boolean visible=true;menuHeaders.get(n).setVisibility(visible?View.VISIBLE:View.GONE);if(!visible)menuSections.get(n).setVisibility(View.GONE);}updateDock();}
  private void openMenuSection(int index,boolean open){
