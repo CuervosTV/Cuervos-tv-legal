@@ -35,7 +35,7 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
  private int instantJob=0,activeReplayStart=0,activeReplayLength=15;
  private java.io.File instantFile;
  private Button instantButton,quickReplayButton,rehearsalButton;
- private boolean rehearsal=false,welcomeShown=false,quickReplay=true;
+ private boolean rehearsal=false,welcomeShown=false,quickReplay=true,rehearsalMuted=false,rehearsalClock=false,rehearsalRotation=false;
  private int quickReplaySeconds=10;
  private Button recordButton;
  private long recordStarted=0;
@@ -829,14 +829,14 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
   new AlertDialog.Builder(this).setTitle("Modo de ensayo").setMessage("Practica en la vista previa sin emitir ni grabar. Tus ajustes de partido se restaurarán al terminar. Puedes usar clips autorizados que ya estén en la biblioteca.").setNegativeButton("Cancelar",null).setPositiveButton("Entrar",(d,w)->beginRehearsal()).show();
  }
  private void beginRehearsal(){
-  if(rehearsal||busyStudio()||!active||!surface||!permitted())return;
-  saveMatch();saveStudio();rehearsal=true;disableInstant();clearGraphics();a=b=0;elapsed=0;ticking=false;period=0;resetMatchStats();home="LOCAL";away="VISITA";live.setText("Ensayo · sin emisión");rehearsalButton.setText("Finalizar ensayo");setDrawerOpen(false);refresh();say("ENSAYO · Sin emisión ni grabación");
+  if(rehearsal||busyStudio()||!active||!surface||!permitted()||camera==null||!camera.isOnPreview())return;
+  saveMatch();saveStudio();rehearsalMuted=muted;rehearsalClock=ticking;rehearsalRotation=rotateAds;rehearsal=true;disableInstant();clearGraphics();a=b=0;elapsed=0;ticking=false;period=0;resetMatchStats();home="LOCAL";away="VISITA";live.setText("Ensayo · sin emisión");rehearsalButton.setText("Finalizar ensayo");setDrawerOpen(false);refresh();say("ENSAYO · Sin emisión ni grabación");
  }
  private void endRehearsal(){
-  if(!rehearsal)return;finishReplay("");rehearsal=false;clearGraphics();restoreMatch();loadStudio();live.setText("Transmitir");rehearsalButton.setText("Modo de ensayo");refresh();say("Ensayo finalizado · partido restaurado");
+  if(!rehearsal)return;finishReplay("");rehearsal=false;clearGraphics();restoreMatch();loadStudio();muted=rehearsalMuted;applyMute();if(rehearsalClock){startedAt=SystemClock.elapsedRealtime();ticking=true;}rotateAds=rehearsalRotation;rotatingCurrent="";nextSponsor=0;live.setText("Transmitir");rehearsalButton.setText("Modo de ensayo");refresh();say("Ensayo finalizado · partido restaurado");
  }
  private void updateQuickReplayButton(){
-  if(quickReplayButton==null)return;boolean show=quickReplay&&!drawerOpen&&active&&(rehearsal||replayActive||sessionRequested&&camera!=null&&camera.isStreaming()&&!connecting);
+  if(quickReplayButton==null)return;boolean show=!drawerOpen&&active&&(replayActive||quickReplay&&(rehearsal||sessionRequested&&camera!=null&&camera.isStreaming()&&!connecting));
   quickReplayButton.setVisibility(show?View.VISIBLE:View.GONE);String label=replayActive?"■":"↺ "+quickReplaySeconds;if(!label.contentEquals(quickReplayButton.getText()))quickReplayButton.setText(label);
  }
  private void quickReplayAction(){
@@ -887,6 +887,7 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
  private void start(){
   if(rehearsal){say("Finaliza el modo de ensayo antes de transmitir");return;}
   if(!active||!surface||!permitted()||endpoint.isEmpty()||connecting||camera.isStreaming()||sessionRequested)return;
+  checkDevice();
   if(thermalStatus>=4){say("Temperatura elevada; deja enfriar el dispositivo");return;}
   if(camera.isRecording()||replayActive){say("Finaliza la grabación local o repetición antes de iniciar el directo");return;}
   bitratePolicy.reset(baseBitrate());encoderTarget=baseBitrate();encoderFps=0;sessionRequested=true;connecting=true;retrying=false;retryInFlight=false;retryCount=0;connectedSince=connectedTotal=0;lastBitrateUpdate=0;lastBitrateText="";networkHealthy=false;networkState="Conectando";clearGraphics();live.setText("Cancelar conexión");updateNetworkInfo();
