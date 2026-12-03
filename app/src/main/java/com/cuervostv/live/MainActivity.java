@@ -190,7 +190,7 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
  live=actionButton("Transmitir",this::dockLiveAction,0xffb51e38);stack(panel,live);
  LinearLayout direct=menuSection(panel,"DIRECTO Y CÁMARA");rehearsalButton=actionButton("Modo de ensayo",this::rehearsalDialog,0xff315d88);stack(direct,rehearsalButton);
  LinearLayout lr=row();direct.addView(lr);add(lr,button("Cámara",()->{if(camera.isOnPreview()||camera.isStreaming()){try{camera.switchCamera();updateZoomLabel();}catch(Exception e){say("No se pudo cambiar de cámara");}}}));mic=button("Micrófono ON",()->{muted=!muted;applyMute();});add(lr,mic);
- LinearLayout zr=row();direct.addView(zr);add(zr,button("Zoom −",()->changeZoom(-0.25f)));zoomReset=button("1.0×",()->changeZoom(0f));add(zr,zoomReset);add(zr,button("Zoom +",()->changeZoom(0.25f)));stack(direct,button("Ajustes de imagen",this::cameraDialog));stack(direct,button("Encuadre de pantalla",this::previewAspectDialog));stack(direct,button("Servidor y calidad",this::serverDialog));stack(direct,button("Lista previa al directo",()->preflight(false)));stack(direct,button("Estado de transmisión",this::connectionDialog));
+ LinearLayout zr=row();direct.addView(zr);add(zr,button("Zoom −",()->changeZoom(-0.25f)));zoomReset=button("1.0×",()->changeZoom(0f));add(zr,zoomReset);add(zr,button("Zoom +",()->changeZoom(0.25f)));stack(direct,button("Ajustes de imagen",this::cameraDialog));stack(direct,button("Encuadre de pantalla",this::previewAspectDialog));stack(direct,actionButton("Facebook Connect",this::facebookConnectDialog,0xff1877f2));stack(direct,button("RTMPS manual y calidad",this::serverDialog));stack(direct,button("Lista previa al directo",()->preflight(false)));stack(direct,button("Estado de transmisión",this::connectionDialog));
  LinearLayout match=menuSection(panel,"PARTIDO Y MARCADOR");stack(match,button("Tiempo · ajuste de reloj",this::periodDialog));stack(match,button("Equipos y diseño",this::teamsDialog));stack(match,button("Posición, tamaño y colores",this::appearanceDialog));stack(match,button("Personalización avanzada",this::advancedScoreDialog));stack(match,button("Eventos y tarjetas",this::eventsDialog));stack(match,button("Estadísticas",this::statsDialog));stack(match,button("Alineaciones",this::lineupsDialog));stack(match,button("Tanda de penaltis",this::penaltiesDialog));stack(match,button("Perfiles de equipos",this::profilesDialog));stack(match,button("Reiniciar partido",()->new AlertDialog.Builder(this).setMessage("¿Reiniciar goles, reloj, estadísticas y penaltis? Se conservan equipos, alineaciones y diseño.").setNegativeButton("Cancelar",null).setPositiveButton("Reiniciar",(d,w)->{a=b=0;elapsed=0;ticking=false;period=0;resetMatchStats();clearGraphics();refresh();saveMatch();}).show()));
  LinearLayout media=menuSection(panel,"GRABACIONES Y REPETICIONES");recordButton=actionButton("Grabar MP4",this::recordDialog,0xff7c2638);stack(media,recordButton);stack(media,button("Biblioteca de grabaciones",()->recordingsDialog(false)));stack(media,button("Jugadas destacadas / resumen",this::highlightsDialog));stack(media,button("Repeticiones · estudio",this::replayDialog));instantButton=actionButton("Repetición instantánea",this::instantDialog,0xffa51d32);stack(media,instantButton);
  LinearLayout graphics=menuSection(panel,"IDENTIDAD Y PATROCINIOS");stack(graphics,button("Centro de patrocinadores",this::sponsorsCenter));stack(graphics,button("Marca de agua",this::watermarkDialog));stack(graphics,button("Escudos y logotipo",this::logosDialog));stack(graphics,button("Presentación del partido",this::presentationDialog));stack(graphics,button("Animaciones TV",this::animationDialog));stack(graphics,button("Quitar gráfico / publicidad",()->{finishReplay("");clearGraphics();refresh();}));
@@ -826,7 +826,7 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
  }
  private void noteDiagnostic(String code){String key=code;if(key.equals(lastDiagnostic))return;lastDiagnostic=key;if(diagnosticEvents.size()>=60)diagnosticEvents.removeFirst();diagnosticEvents.addLast(new java.text.SimpleDateFormat("HH:mm:ss",Locale.US).format(new java.util.Date())+" "+key);}
  private String diagnosticReport(){
-  StringBuilder b=new StringBuilder("CUERVOS TV 0.9.0 · Diagnóstico local\n");b.append("Android API: ").append(Build.VERSION.SDK_INT).append("\nCalidad: ").append(new String[]{"480p","720p","1080p"}[quality]).append("\nBatería: ").append(batteryPercent).append("%\nEstado térmico: ").append(thermalStatus).append("\nFPS (última medición): ").append(encoderFps).append("\nBitrate objetivo: ").append(encoderTarget).append("\nReconexiones: ").append(retryCount).append("\nEspacio libre MB: ").append(getFilesDir().getUsableSpace()/1048576L).append("\nAhorro gráfico: ").append(ecoMode).append("\nBitrate adaptativo: ").append(adaptiveRate).append("\nEventos de esta ejecución:\n");
+  StringBuilder b=new StringBuilder("CUERVOS TV 0.9.1 · Diagnóstico local\n");b.append("Android API: ").append(Build.VERSION.SDK_INT).append("\nCalidad: ").append(new String[]{"480p","720p","1080p"}[quality]).append("\nBatería: ").append(batteryPercent).append("%\nEstado térmico: ").append(thermalStatus).append("\nFPS (última medición): ").append(encoderFps).append("\nBitrate objetivo: ").append(encoderTarget).append("\nReconexiones: ").append(retryCount).append("\nEspacio libre MB: ").append(getFilesDir().getUsableSpace()/1048576L).append("\nAhorro gráfico: ").append(ecoMode).append("\nBitrate adaptativo: ").append(adaptiveRate).append("\nEventos de esta ejecución:\n");
   for(String event:diagnosticEvents)b.append(event).append('\n');return b.toString();
  }
  private void diagnosticsDialog(){
@@ -926,6 +926,18 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
    if(!"/rtmp".equals(u.getRawPath())&&!"/rtmp/".equals(u.getRawPath()))return null;
    return "rtmps://"+h+":443/rtmp/";
   }catch(java.net.URISyntaxException e){return null;}
+ }
+ private void facebookConnectDialog(){
+  if(rehearsal||busyStudio()){say("Configura el destino fuera de una sesión");return;}
+  LinearLayout l=dialogBox();TextView heading=text("Facebook Connect",22);l.addView(heading);
+  l.addView(text("Destino de transmisión · beta",14));
+  l.addView(text("La conexión automática requiere el registro y autorización oficial de Meta. Esta versión no inicia sesión, no solicita contraseñas ni recupera páginas reales.",14));
+  Button login=actionButton("Iniciar sesión con Facebook · pendiente",()->{},0xff1877f2);login.setEnabled(false);l.addView(login);
+  l.addView(text("Página autorizada: sin conexión",16));
+  l.addView(text("Cuando esté disponible la integración oficial, el operador autorizado podrá seleccionar una página elegible, configurar el directo y confirmar el destino. No se muestran páginas ficticias.",13));
+  l.addView(text(endpoint.isEmpty()?"RTMPS manual: sin configurar":"RTMPS manual: clave configurada en memoria",14));
+  ScrollView sc=new ScrollView(this);sc.addView(l);
+  new AlertDialog.Builder(this).setTitle("Destino de Facebook").setView(sc).setNegativeButton("Cerrar",null).setPositiveButton("Configuración RTMPS",(d,w)->serverDialog()).show();
  }
  private void serverDialog(){
   if(rehearsal){say("Finaliza el ensayo para configurar Facebook");return;}
@@ -1080,7 +1092,7 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
  }
  private void connectionTimedOut(){if(sessionRequested&&connecting){stop("Tiempo de conexión agotado");if(active&&surface)startPreview();}}
  private void armConnectionWatch(long delay){handler.removeCallbacks(connectionWatch);handler.postDelayed(connectionWatch,delay);}
- private void confirmStart(){if(rehearsal){say("Finaliza el modo de ensayo antes de transmitir");return;}if(!permitted()){askPermissions();return;}if(!surface||!camera.isOnPreview()){say("Activa la vista previa primero");return;}if(endpoint.isEmpty()){serverDialog();return;}preflight(true);}
+ private void confirmStart(){if(rehearsal){say("Finaliza el modo de ensayo antes de transmitir");return;}if(!permitted()){askPermissions();return;}if(!surface||!camera.isOnPreview()){say("Activa la vista previa primero");return;}if(endpoint.isEmpty()){facebookConnectDialog();return;}preflight(true);}
  private void start(){
   enforcePlanLimits();
   if(rehearsal){say("Finaliza el modo de ensayo antes de transmitir");return;}
