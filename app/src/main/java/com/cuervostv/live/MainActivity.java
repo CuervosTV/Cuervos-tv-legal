@@ -35,6 +35,9 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
  private boolean instantEnabled=false,instantBusy=false;
  private int instantJob=0,activeReplayStart=0,activeReplayLength=15;
  private java.io.File instantFile;
+ private boolean saveHighlights=false;
+ private final java.util.ArrayDeque<java.io.File> summaryQueue=new java.util.ArrayDeque<>();
+ private boolean summaryRunning=false,summaryAdvance=false;
  private Button instantButton,quickReplayButton,rehearsalButton;
  private boolean rehearsal=false,welcomeShown=false,quickReplay=true,rehearsalMuted=false,rehearsalClock=false,rehearsalRotation=false;
  private int quickReplaySeconds=10;
@@ -166,7 +169,7 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
  FrameLayout.LayoutParams badgeParams=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.RIGHT);badgeParams.setMargins(0,dp(10),dp(10),0);drawerRoot.addView(liveBadge,badgeParams);
  drawerHandle=button("‹",()->{if(cleanView){setCleanView(false);return;}setDrawerOpen(true);});drawerHandle.setTextSize(22);drawerHandle.setContentDescription("Abrir controles");buttonColor(drawerHandle,0x99263142);
  FrameLayout.LayoutParams handleParams=new FrameLayout.LayoutParams(dp(34),dp(64),Gravity.RIGHT|Gravity.CENTER_VERTICAL);handleParams.rightMargin=dp(3);drawerRoot.addView(drawerHandle,handleParams);
- quickReplayButton=actionButton("↺",this::quickReplayAction,0xcc182334);quickReplayButton.setContentDescription("Repetición rápida");quickReplayButton.setTextSize(19);FrameLayout.LayoutParams quickParams=new FrameLayout.LayoutParams(dp(48),dp(42),Gravity.RIGHT|Gravity.BOTTOM);quickParams.setMargins(0,0,dp(8),dp(12));drawerRoot.addView(quickReplayButton,quickParams);quickReplayButton.setVisibility(View.GONE);
+ quickReplayButton=actionButton("↺",this::quickReplayAction,0xcc182334);quickReplayButton.setContentDescription("Repetición rápida");quickReplayButton.setTextSize(19);FrameLayout.LayoutParams quickParams=new FrameLayout.LayoutParams(dp(76),dp(44),Gravity.RIGHT|Gravity.BOTTOM);quickParams.setMargins(0,0,dp(8),dp(12));drawerRoot.addView(quickReplayButton,quickParams);quickReplayButton.setVisibility(View.GONE);
  buildQuickDock();
  controlDrawer=new DrawerPanel();controlDrawer.setOrientation(1);controlDrawer.setBackgroundColor(0xff0d1118);controlDrawer.setPadding(dp(8),dp(5),dp(8),dp(5));controlDrawer.setClickable(true);
  drawerPopup=new PopupWindow(controlDrawer,dp(300),-1,true);drawerPopup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0xff0d1118));drawerPopup.setTouchable(true);drawerPopup.setOutsideTouchable(true);drawerPopup.setAnimationStyle(0);drawerPopup.setElevation(dp(12));drawerPopup.setInputMethodMode(PopupWindow.INPUT_METHOD_NOT_NEEDED);
@@ -184,7 +187,7 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
  LinearLayout lr=row();direct.addView(lr);add(lr,button("Cámara",()->{if(camera.isOnPreview()||camera.isStreaming()){try{camera.switchCamera();updateZoomLabel();}catch(Exception e){say("No se pudo cambiar de cámara");}}}));mic=button("Micrófono ON",()->{muted=!muted;applyMute();});add(lr,mic);
  LinearLayout zr=row();direct.addView(zr);add(zr,button("Zoom −",()->changeZoom(-0.25f)));zoomReset=button("1.0×",()->changeZoom(0f));add(zr,zoomReset);add(zr,button("Zoom +",()->changeZoom(0.25f)));stack(direct,button("Ajustes de imagen",this::cameraDialog));stack(direct,button("Encuadre de pantalla",this::previewAspectDialog));stack(direct,button("Servidor y calidad",this::serverDialog));stack(direct,button("Lista previa al directo",()->preflight(false)));stack(direct,button("Estado de transmisión",this::connectionDialog));
  LinearLayout match=menuSection(panel,"PARTIDO Y MARCADOR");stack(match,button("Tiempo · ajuste de reloj",this::periodDialog));stack(match,button("Equipos y diseño",this::teamsDialog));stack(match,button("Posición, tamaño y colores",this::appearanceDialog));stack(match,button("Personalización avanzada",this::advancedScoreDialog));stack(match,button("Eventos y tarjetas",this::eventsDialog));stack(match,button("Estadísticas",this::statsDialog));stack(match,button("Alineaciones",this::lineupsDialog));stack(match,button("Tanda de penaltis",this::penaltiesDialog));stack(match,button("Perfiles de equipos",this::profilesDialog));stack(match,button("Reiniciar partido",()->new AlertDialog.Builder(this).setMessage("¿Reiniciar goles, reloj, estadísticas y penaltis? Se conservan equipos, alineaciones y diseño.").setNegativeButton("Cancelar",null).setPositiveButton("Reiniciar",(d,w)->{a=b=0;elapsed=0;ticking=false;period=0;resetMatchStats();clearGraphics();refresh();saveMatch();}).show()));
- LinearLayout media=menuSection(panel,"GRABACIONES Y REPETICIONES");recordButton=actionButton("Grabar MP4",this::recordDialog,0xff7c2638);stack(media,recordButton);stack(media,button("Biblioteca de grabaciones",()->recordingsDialog(false)));stack(media,button("Repeticiones · estudio",this::replayDialog));instantButton=actionButton("Repetición instantánea",this::instantDialog,0xffa51d32);stack(media,instantButton);
+ LinearLayout media=menuSection(panel,"GRABACIONES Y REPETICIONES");recordButton=actionButton("Grabar MP4",this::recordDialog,0xff7c2638);stack(media,recordButton);stack(media,button("Biblioteca de grabaciones",()->recordingsDialog(false)));stack(media,button("Jugadas destacadas / resumen",this::highlightsDialog));stack(media,button("Repeticiones · estudio",this::replayDialog));instantButton=actionButton("Repetición instantánea",this::instantDialog,0xffa51d32);stack(media,instantButton);
  LinearLayout graphics=menuSection(panel,"IDENTIDAD Y PATROCINIOS");stack(graphics,button("Centro de patrocinadores",this::sponsorsCenter));stack(graphics,button("Marca de agua",this::watermarkDialog));stack(graphics,button("Escudos y logotipo",this::logosDialog));stack(graphics,button("Presentación del partido",this::presentationDialog));stack(graphics,button("Animaciones TV",this::animationDialog));stack(graphics,button("Quitar gráfico / publicidad",()->{finishReplay("");clearGraphics();refresh();}));
  LinearLayout history=menuSection(panel,"HISTORIAL Y EXPORTACIÓN");stack(history,button("Historial de partidos",this::historyDialog));stack(history,button("Guardar resultado actual",this::archiveResult));stack(history,button("Exportar resultados CSV",this::exportResults));
  LinearLayout settings=menuSection(panel,"AJUSTES Y SOPORTE");stack(settings,actionButton("Planes FREE y PRO · beta",this::plansDialog,0xff855b21));stack(settings,actionButton("Validación de lanzamiento",this::validationDialog,0xff315d88));stack(settings,button("Rendimiento y diagnóstico",this::performanceDialog));stack(settings,button("Reporte técnico local",this::diagnosticsDialog));stack(settings,button("Configuraciones favoritas",this::favoritesDialog));stack(settings,button("Bienvenida y tutorial",this::welcomeDialog));stack(settings,button("Restablecer ajustes",this::resetSettingsDialog));stack(settings,button("Privacidad",()->open("privacidad.html")));stack(settings,button("Eliminación de datos",()->open("eliminacion.html")));
@@ -331,7 +334,7 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
  private String time(){int s=seconds();return String.format(Locale.US,"%02d:%02d",s/60,s%60);}
  private void refresh(){score.setText(home+"  "+a+" : "+b+"  "+away);clock.setText(PERIODS[period]+"  ·  "+time());if(periodQuick!=null)periodQuick.setText(PERIODS[period]+" ↔");if(overlay!=null&&!replayActive){updateOverlay();applyWatermarkFilter();}updateDock();}
  private void attachOverlay(){overlay=new ImageObjectFilterRender();updateOverlay();camera.getGlInterface().clearFilters();camera.getGlInterface().addFilter(overlay);watermarkFilter=new ImageObjectFilterRender();watermarkFilter.setImage(watermarkBitmap.copy(Bitmap.Config.ARGB_8888,false));applyWatermarkFilter();camera.getGlInterface().addFilter(watermarkFilter);}
- private void applyWatermarkFilter(){if(watermarkFilter==null)return;float w=freeWatermarkTest?12:watermarkSize;float h=w*16f/9f*watermarkBitmap.getHeight()/watermarkBitmap.getWidth();int corner=freeWatermarkTest?1:watermarkCorner;watermarkFilter.setScale(w,h);watermarkFilter.setPosition(corner%2==0?5:95-w,corner<2?5:95-h);watermarkFilter.setAlpha(watermarkEnabled()?(freeWatermarkTest?.75f:watermarkOpacity/100f):0f);}
+ private void applyWatermarkFilter(){if(watermarkFilter==null)return;float w=freeWatermarkTest?12:watermarkSize;float h=w*16f/9f*watermarkBitmap.getHeight()/watermarkBitmap.getWidth();int corner=freeWatermarkTest?1:watermarkCorner;watermarkFilter.setScale(w,h);watermarkFilter.setPosition(corner%2==0?2:98-w,corner<2?2:98-h);watermarkFilter.setAlpha(watermarkEnabled()?(freeWatermarkTest?.75f:watermarkOpacity/100f):0f);}
  private Bitmap transparentEmblem(Bitmap source){int w=source.getWidth(),h=source.getHeight();float factor=Math.min(1f,512f/Math.max(w,h));Bitmap small=Bitmap.createScaledBitmap(source,Math.max(1,Math.round(w*factor)),Math.max(1,Math.round(h*factor)),true);w=small.getWidth();h=small.getHeight();int[] pixels=new int[w*h],queue=new int[w*h];boolean[] seen=new boolean[w*h];small.getPixels(pixels,0,w,0,0,w,h);int tail=0;for(int i=0;i<pixels.length;i++){if(i<w||i>=w*(h-1)||i%w==0||i%w==w-1){seen[i]=true;queue[tail++]=i;}}for(int front=0;front<tail;front++){int i=queue[front],v=pixels[i];if(Math.max(Color.red(v),Math.max(Color.green(v),Color.blue(v)))>35)continue;pixels[i]=0;int x=i%w;int[] ns={x>0?i-1:-1,x<w-1?i+1:-1,i-w,i+w};for(int n:ns)if(n>=0&&n<pixels.length&&!seen[n]){seen[n]=true;queue[tail++]=n;}}int l=w,t=h,r=-1,b=-1;for(int i=0;i<pixels.length;i++)if(Color.alpha(pixels[i])>0){l=Math.min(l,i%w);r=Math.max(r,i%w);t=Math.min(t,i/w);b=Math.max(b,i/w);}Bitmap out=Bitmap.createBitmap(pixels,w,h,Bitmap.Config.ARGB_8888);if(r>=l&&b>=t)return Bitmap.createBitmap(out,l,t,r-l+1,b-t+1);return out;}
  private void updateOverlay(){
   long now=SystemClock.elapsedRealtime();
@@ -340,7 +343,7 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
   Bitmap img=visibleScore&&!ad&&!graphic?(penMode?renderPenalties():renderScore(style,home,away)):null;
   float base=penMode?52f:style==3||style==9?25f:style==6||style==8||style==11?48f:style==5?46f:65f;
   float ratio=img==null?1f:16f/9f*img.getHeight()/img.getWidth();
-  float safeMargin=Math.max(5f,scoreMargin);float limit=100f-2*safeMargin;float w=Math.min(Math.min(limit,limit/ratio),base*scalePercent/100f),h=w*ratio;
+  float safeMargin=Math.max(1f,scoreMargin);float limit=100f-2*safeMargin;float w=Math.min(Math.min(limit,limit/ratio),base*scalePercent/100f),h=w*ratio;
   float pulse=goalPulseStarted>0&&goalAnimation>0?1f+0.065f*(float)Math.sin(Math.PI*Math.max(0,Math.min(1,(now-goalPulseStarted)/850f))):1f;w=Math.min(Math.min(limit,limit/ratio),w*pulse);h=w*ratio;
   float x=position%3==0?safeMargin:position%3==1?(100f-w)/2:100f-safeMargin-w,y=position<3?safeMargin:100f-safeMargin-h;
   boolean composite=scoreOutline||scoreOpacity<100;
@@ -631,6 +634,15 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
  }
  private java.io.File[] clips(){java.io.File[] f=recordingDir().listFiles(x->x.isFile()&&x.getName().endsWith(".mp4")&&x.length()>0&&(recordingFile==null||!x.equals(recordingFile)));if(f==null)return new java.io.File[0];java.util.Arrays.sort(f,(a,b)->Long.compare(b.lastModified(),a.lastModified()));return f;}
  private void recordingsDialog(boolean replay){libraryPage(replay,0);}
+ private void highlightsDialog(){
+  if(replayActive||instantBusy){say("Finaliza la repetición actual");return;}
+  java.io.File[] all=clips();java.util.ArrayList<java.io.File> list=new java.util.ArrayList<>();for(java.io.File f:all)if(f.getName().startsWith("jugada_"))list.add(f);
+  java.util.Collections.reverse(list);if(list.isEmpty()){new AlertDialog.Builder(this).setTitle("Jugadas destacadas").setMessage("Activa la memoria de jugadas y el guardado durante un directo autorizado. Las repeticiones guardadas aparecen aquí y en la biblioteca MP4.").setPositiveButton("Cerrar",null).show();return;}
+  String[] names=new String[list.size()];boolean[] checked=new boolean[list.size()];for(int i=0;i<list.size();i++){names[i]="Jugada "+(i+1)+" · "+new java.text.SimpleDateFormat("dd/MM HH:mm:ss",Locale.US).format(new java.util.Date(list.get(i).lastModified()));}
+  new AlertDialog.Builder(this).setTitle("Selecciona jugadas para el resumen").setMultiChoiceItems(names,checked,(d,n,v)->checked[n]=v).setNegativeButton("Cerrar",null).setNeutralButton("Administrar",(d,w)->recordingsDialog(false)).setPositiveButton("Reproducir",(d,w)->{if(replayActive||instantBusy||camera==null||camera.isRecording()||connecting||!active||!surface)return;summaryQueue.clear();for(int i=0;i<checked.length;i++)if(checked[i])summaryQueue.add(list.get(i));if(summaryQueue.isEmpty()){say("Selecciona al menos una jugada");return;}summaryRunning=true;setDrawerOpen(false);playNextHighlight();}).show();
+ }
+ private void playNextHighlight(){if(!summaryRunning)return;if(!active||!surface||connecting||camera==null||camera.isRecording()||thermalStatus>=3){summaryRunning=false;summaryQueue.clear();return;}java.io.File f=summaryQueue.poll();if(f==null){summaryRunning=false;say("Resumen finalizado");return;}beginReplay(f,0,70);if(!replayActive){summaryRunning=false;summaryQueue.clear();say("Resumen interrumpido");}}
+
  private void libraryPage(boolean replay,int page){
   java.io.File[] f=clips();if(f.length==0){new AlertDialog.Builder(this).setTitle("Biblioteca MP4").setMessage("Todavía no hay grabaciones finalizadas. Graba una jugada autorizada y detén la grabación para guardarla.").setPositiveButton("Cerrar",null).show();return;}
   final int start=Math.max(0,Math.min(page,(f.length-1)/8))*8;final int generation=++libraryGeneration;thumbnailWorker.getQueue().clear();
@@ -653,7 +665,7 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
  private void exportRecording(Uri uri,java.io.File file){
   new Thread(()->{boolean ok=false;try(java.io.InputStream in=new java.io.FileInputStream(file);java.io.OutputStream out=getContentResolver().openOutputStream(uri)){if(out==null)throw new java.io.IOException();byte[] buf=new byte[65536];int n;while((n=in.read(buf))!=-1)out.write(buf,0,n);ok=true;}catch(Exception ignored){}final boolean saved=ok;runOnUiThread(()->Toast.makeText(this,saved?"MP4 exportado":"No se pudo exportar",Toast.LENGTH_LONG).show());}).start();
  }
- private void disableInstant(){instantEnabled=false;instantBusy=false;instantJob++;instantRecorder.setCapture(false);if(instantButton!=null)instantButton.setText("Repetición instantánea");}
+ private void disableInstant(){saveHighlights=false;instantEnabled=false;instantBusy=false;instantJob++;instantRecorder.setCapture(false);if(instantButton!=null)instantButton.setText("Repetición instantánea");}
  private boolean instantCanCapture(){return instantEnabled&&active&&surface&&sessionRequested&&camera!=null&&camera.isStreaming()&&!connecting&&!camera.isRecording()&&!instantBusy&&!replayActive&&thermalStatus<3;}
  private void updateInstantBuffer(){
   boolean capture=instantCanCapture();if(instantRecorder.setCapture(capture)&&capture)try{camera.requestKeyFrame();}catch(Exception ignored){}
@@ -666,7 +678,7 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
   if(instantBusy){say("Preparando el fragmento");return;}
   if(thermalStatus>=3){say("Repeticiones en pausa por temperatura");return;}
   if(!sessionRequested||connecting||!camera.isStreaming()||camera.isRecording()){new AlertDialog.Builder(this).setTitle("Repetición instantánea").setMessage("Disponible durante un directo conectado, sin una grabación MP4 simultánea. Puedes seguir usando el estudio de clips guardados sin transmitir.").setPositiveButton("Cerrar",null).show();return;}
-  if(!instantEnabled){new AlertDialog.Builder(this).setTitle("Activar memoria de jugadas").setMessage("Guarda temporalmente en memoria hasta 35 segundos de vídeo codificado, sin audio, con límite de 24 MB. Solo durante este directo autorizado. No guarda archivos permanentes ni activa otra transmisión.").setNegativeButton("Cancelar",null).setPositiveButton("Activar",(d,w)->{instantEnabled=true;updateInstantBuffer();say("Memoria de jugadas activada");}).show();return;}
+  if(!instantEnabled){CheckBox keep=new CheckBox(this);keep.setText("Guardar las repeticiones en Jugadas destacadas");keep.setChecked(true);new AlertDialog.Builder(this).setTitle("Activar memoria de jugadas").setMessage("Hasta 35 segundos de vídeo sin audio en memoria (24 MB). Guarda clips únicamente de eventos autorizados. Si eliges guardar, permanecerán en el dispositivo hasta borrarlos.").setView(keep).setNegativeButton("Cancelar",null).setPositiveButton("Activar",(d,w)->{saveHighlights=keep.isChecked();instantEnabled=true;updateInstantBuffer();say("Memoria de jugadas activada");}).show();return;}
   final int available=instantRecorder.availableSeconds();
   String[] options={"Últimos 5 segundos","Últimos 10 segundos","Últimos 15 segundos","Últimos 30 segundos","Desactivar y borrar memoria"};
   new AlertDialog.Builder(this).setTitle("Repetición instantánea · "+available+" s disponibles").setItems(options,(d,n)->{if(n==4){disableInstant();say("Memoria de jugadas borrada");return;}int seconds=new int[]{5,10,15,30}[n];if(instantRecorder.availableSeconds()<seconds-1){say("Aún no hay suficientes segundos guardados");return;}createInstantReplay(seconds);}).setNegativeButton("Cerrar",null).show();
@@ -675,7 +687,7 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
   if(!requirePlan(PlanCatalog.Feature.INSTANT_REPLAY))return;
   if(!instantCanCapture())return;
   InstantReplayRecorder.Clip clip=instantRecorder.take(seconds);if(clip==null){say("Aún no hay un fragmento disponible");return;}
-  instantBusy=true;final int job=++instantJob;updateInstantBuffer();setDrawerOpen(false);say("Preparando repetición instantánea");
+  instantBusy=true;final boolean retain=saveHighlights;final int job=++instantJob;updateInstantBuffer();setDrawerOpen(false);say("Preparando repetición instantánea");
   new Thread(()->{
    java.io.File file=null;boolean ok=false;
    try{if(getCacheDir().getUsableSpace()<40L*1024*1024)throw new java.io.IOException();file=java.io.File.createTempFile("instant_replay_",".mp4",getCacheDir());clip.write(file);ok=true;}catch(Exception ignored){}
@@ -683,7 +695,7 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
    runOnUiThread(()->{
     if(job!=instantJob||!instantEnabled||!active||!surface||!sessionRequested||connecting||!camera.isStreaming()||camera.isRecording()||thermalStatus>=3){if(result!=null)result.delete();if(job==instantJob){instantBusy=false;updateInstantBuffer();}return;}
     instantBusy=false;if(!saved||result==null){if(result!=null)result.delete();updateInstantBuffer();noteDiagnostic("REPLAY_MUX_FAILED");say("No se pudo preparar la repetición");return;}
-    instantFile=result;int duration=Math.max(1,(int)Math.ceil(clip.durationUs/1_000_000.0/new double[]{0.5,1.0,1.5}[replaySpeed]));beginReplay(result,0,Math.min(70,duration));
+    java.io.File playback=result;if(retain&&!rehearsal){java.io.File kept=new java.io.File(recordingDir(),"jugada_"+System.currentTimeMillis()+"_"+job+".mp4");if(recordingDir().getUsableSpace()>100L*1024*1024&&result.renameTo(kept)){playback=kept;say("Jugada guardada");}else say("Sin espacio suficiente para guardar; reproducción temporal");}if(playback.equals(result))instantFile=result;int duration=Math.max(1,(int)Math.ceil(clip.durationUs/1_000_000.0/new double[]{0.5,1.0,1.5}[replaySpeed]));beginReplay(playback,0,Math.min(70,duration));
    });
   },"CuervosReplayMuxer").start();
  }
@@ -732,12 +744,14 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
   }catch(Exception e){finishReplay("Velocidad no compatible");}
  }
  private void endReplayNaturally(){
-  if(!replayActive||replayEnding)return;replayEnding=true;if(replayTransition==0||!replayReady||replayVideo==null){finishReplay("De vuelta a la cámara");return;}handler.removeCallbacks(replayTimeout);if(replayAnimator!=null){replayAnimator.cancel();replayAnimator=null;}final int gen=replayGeneration;
+  if(!replayActive||replayEnding)return;replayEnding=true;if(replayTransition==0||!replayReady||replayVideo==null){completeReplay();return;}handler.removeCallbacks(replayTimeout);if(replayAnimator!=null){replayAnimator.cancel();replayAnimator=null;}final int gen=replayGeneration;
   if(replayTransition==2&&replayLabel!=null){replayLabel.setImage(brandSting("VOLVEMOS AL DIRECTO"));replayLabel.setAlpha(1f);replayVideo.setAlpha(0f);replayAnimator=android.animation.ValueAnimator.ofFloat(1f,0f);replayAnimator.setStartDelay(350);replayAnimator.setDuration(350);replayAnimator.addUpdateListener(anim->{if(gen==replayGeneration&&replayLabel!=null)replayLabel.setAlpha((Float)anim.getAnimatedValue());});}
   else{replayAnimator=android.animation.ValueAnimator.ofFloat(1f,0f);replayAnimator.setDuration(350);replayAnimator.addUpdateListener(anim->{if(gen==replayGeneration&&replayVideo!=null)replayVideo.setAlpha((Float)anim.getAnimatedValue());});}
-  replayAnimator.addListener(new android.animation.AnimatorListenerAdapter(){@Override public void onAnimationEnd(android.animation.Animator anim){if(gen==replayGeneration&&replayActive){replayAnimator=null;finishReplay("De vuelta a la cámara");}}});replayAnimator.start();
+  replayAnimator.addListener(new android.animation.AnimatorListenerAdapter(){@Override public void onAnimationEnd(android.animation.Animator anim){if(gen==replayGeneration&&replayActive){replayAnimator=null;completeReplay();}}});replayAnimator.start();
  }
+ private void completeReplay(){summaryAdvance=summaryRunning;finishReplay("De vuelta a la cámara");summaryAdvance=false;if(summaryRunning)playNextHighlight();}
  private void finishReplay(String message){
+  if(!summaryAdvance){summaryRunning=false;summaryQueue.clear();}
   if(!replayActive&&replayPlayer==null)return;
   replayActive=false;replayReady=false;replayEnding=false;replayGeneration++;handler.removeCallbacks(replayTimeout);if(replayAnimator!=null){replayAnimator.cancel();replayAnimator=null;}
   if(replayPlayer!=null){try{replayPlayer.release();}catch(Exception ignored){}replayPlayer=null;}
@@ -995,12 +1009,12 @@ public class MainActivity extends Activity implements ConnectChecker, SurfaceHol
   if(!rehearsal)return;finishReplay("");rehearsal=false;clearGraphics();restoreMatch();loadStudio();muted=rehearsalMuted;applyMute();if(rehearsalClock){startedAt=SystemClock.elapsedRealtime();ticking=true;}rotateAds=rehearsalRotation;rotatingCurrent="";nextSponsor=0;live.setText("Transmitir");rehearsalButton.setText("Modo de ensayo");refresh();say("Ensayo finalizado · partido restaurado");
  }
  private void updateQuickReplayButton(){
-  if(quickReplayButton==null)return;boolean show=!drawerOpen&&active&&cleanView&&replayActive;
+  if(quickReplayButton==null)return;boolean show=!drawerOpen&&active&&cleanView&&(replayActive||quickReplay);
   quickReplayButton.setVisibility(show?View.VISIBLE:View.GONE);String label=replayActive?"■":"↺ "+quickReplaySeconds;if(!label.contentEquals(quickReplayButton.getText()))quickReplayButton.setText(label);
  }
  private void quickReplayAction(){
   if(replayActive){finishReplay(rehearsal?"De vuelta al ensayo":"De vuelta a la cámara");return;}
-  if(rehearsal){recordingsDialog(true);return;}
+  if(rehearsal||!sessionRequested){highlightsDialog();return;}
   if(!instantEnabled){instantDialog();return;}
   if(!instantCanCapture()){say("Memoria de jugadas no disponible");return;}
   if(instantRecorder.availableSeconds()<quickReplaySeconds-1){say("Memoria: "+instantRecorder.availableSeconds()+" s disponibles");return;}createInstantReplay(quickReplaySeconds);
