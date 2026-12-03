@@ -1,0 +1,3 @@
+# 0.5.3 — Corrección de encuadre
+
+Regresión observada en 0.5.2: el modo Fill recorta el vídeo compuesto en pantallas ultrapanorámicas. Se fuerza Adjust (sin recorte), incluso para preferencias antiguas. Se añade margen mínimo de 5% al marcador y emblema. La interfaz sigue ocupando toda la pantalla; el vídeo conserva 16:9, con posibles franjas laterales. La opción Fill se suspende hasta disponer de un renderizado local independiente. Verificar físicamente los seis anclajes, escala 50–150%, patrocinador, marca FREE/PRO, grabación, repetición y cortinillas. No se ha confirmado la transmisión real. Revisar colisiones entre marcador y emblema.

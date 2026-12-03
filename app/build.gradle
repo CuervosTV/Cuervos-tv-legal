@@ -2,7 +2,53 @@ plugins { id 'com.android.application' }
 android {
  namespace 'com.cuervostv.live'
  compileSdk 36
- defaultConfig { applicationId 'com.cuervostv.live'; minSdk 23; targetSdk 35; versionCode 1; versionName '0.1.0' }
+ defaultConfig { applicationId 'com.cuervostv.live'; minSdk 23; targetSdk 35; versionCode 27; versionName '0.7.0'; manifestPlaceholders = [appLabel: 'CUERVOS TV'] }
+ buildTypes {
+  debug {
+   applicationIdSuffix '.test'
+   versionNameSuffix '-test'
+   manifestPlaceholders = [appLabel: 'CUERVOS TV Pruebas']
+  }
+ }
  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
 dependencies { implementation 'com.github.pedroSG94.RootEncoder:library:2.6.7' }
+
+tasks.register('compileBitratePolicyCheck', JavaCompile) {
+    source = files('src/main/java/com/cuervostv/live/BitratePolicy.java', 'src/testSupport/java/com/cuervostv/live/BitratePolicyCheck.java')
+    classpath = files()
+    destinationDirectory.set(layout.buildDirectory.dir('bitrate-policy-check'))
+    options.release.set(17)
+}
+tasks.register('checkBitratePolicy', JavaExec) {
+    dependsOn tasks.named('compileBitratePolicyCheck')
+    classpath = files(layout.buildDirectory.dir('bitrate-policy-check'))
+    mainClass = 'com.cuervostv.live.BitratePolicyCheck'
+}
+tasks.matching { it.name == 'assembleDebug' }.configureEach { dependsOn tasks.named('checkBitratePolicy') }
+
+tasks.register('compileLocalReportCheck', JavaCompile) {
+    source = files('src/main/java/com/cuervostv/live/LocalReport.java','src/testSupport/java/com/cuervostv/live/LocalReportCheck.java')
+    classpath = files()
+    destinationDirectory.set(layout.buildDirectory.dir('local-report-check'))
+    options.release.set(17)
+}
+tasks.register('checkLocalReport', JavaExec) {
+    dependsOn tasks.named('compileLocalReportCheck')
+    classpath = files(layout.buildDirectory.dir('local-report-check'))
+    mainClass = 'com.cuervostv.live.LocalReportCheck'
+}
+tasks.matching { it.name == 'assembleDebug' }.configureEach { dependsOn tasks.named('checkLocalReport') }
+
+tasks.register('compilePlanCatalogCheck', JavaCompile) {
+    source = files('src/main/java/com/cuervostv/live/PlanCatalog.java','src/testSupport/java/com/cuervostv/live/PlanCatalogCheck.java')
+    classpath = files()
+    destinationDirectory.set(layout.buildDirectory.dir('plan-catalog-check'))
+    options.release.set(17)
+}
+tasks.register('checkPlanCatalog', JavaExec) {
+    dependsOn tasks.named('compilePlanCatalogCheck')
+    classpath = files(layout.buildDirectory.dir('plan-catalog-check'))
+    mainClass = 'com.cuervostv.live.PlanCatalogCheck'
+}
+tasks.matching { it.name == 'assembleDebug' }.configureEach { dependsOn tasks.named('checkPlanCatalog') }
